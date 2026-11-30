@@ -20,6 +20,7 @@ import i2sSpeaker from './i2s-speaker.bench?raw';
 import i2sSpeakerIno from './i2s-speaker.ino?raw';
 import springClock from './spring-clock.bench?raw';
 import springyThings from './springy-things.bench?raw';
+import mechanicalClock from './mechanical-clock.bench?raw';
 
 const FILES: Record<string, string> = {
   'obstacle-rover.ino': obstacleIno, 'esp32-web-switch.ino': espSwitchIno, 'wifi-rover.ino': wifiRoverIno, 'servo-arm.ino': servoArmIno, 'micropython-servo.py': mpyServoPy,
@@ -46,4 +47,5 @@ export const EXAMPLES: { name: string; description: string; text: string }[] = [
   { name: 'ESP32 speaker (I2S)', description: 'An ESP32 plays a little tune through a MAX98357A amp and a speaker (ESP_I2S.h). Press Run with the toolbar\'s sound on. The amp\'s status shows how loud it is and the current it takes.', text: withFiles(i2sSpeaker) },
   { name: 'Spring clock', description: 'A wound mainspring drives the escape wheel; a 24.8 cm pendulum lets it on half a tooth each swing, so its seconds hand steps once a second. Press Run. Select the mainspring in the run panel to wind it (or let it down and watch the clock stop); the escapement\'s status shows the beat.', text: springClock },
   { name: 'Springs, bands and bendy things', description: 'A weight bouncing on a rubber band, another on a coil spring, and a steel ruler bending under a weight at its tip, each as stiff as its material and size make it. Press Run and watch them settle; the coil spring\'s status shows its length and force. Grab the weights with the hand to pull them about, or pull the band past 8 times its length and it snaps.', text: springyThings },
+  { name: 'Mechanical clock (4-day)', description: 'A whole clock movement, wound for about three and a half days: a mainspring barrel (its hour hand turns once in 12 hours) drives the minute arbor (once an hour), the third arbor, and the 60-tooth escape wheel (its seconds hand turns once a minute), let on half a tooth each swing of a 24.8 cm pendulum. Press Run. The mainspring\'s status shows how many turns are left; below about one turn the push is too weak and it stops.', text: mechanicalClock },
 ];

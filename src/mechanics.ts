@@ -172,8 +172,8 @@ export class Mechanics {
           this.log(`${c.a.view.inst.name} meshes with ${c.b.view.inst.name} (${ta}:${tb} teeth: ${c.b.view.inst.name} turns ${(ta / tb).toFixed(2)}x as fast, the other way)`);
         }
       }
-      if (c.on) this.matchSpeeds(c);
     }
+    this.matchAll();
     for (const m of this.items) if (m.def.kind === 'mecanum' || m.def.kind === 'omni' || m.def.kind === 'chain') this.rollers(m);
     this.meshes = this.couplings.filter((c) => c.on && c.kind === 'gear').map((c) => `${c.a.view.inst.name} + ${c.b.view.inst.name}`);
   }
@@ -193,7 +193,25 @@ export class Mechanics {
   /** Speeds back to the ratio on every meshing pair now (after something outside the gears changed
    *  one: the escapement holding its wheel to the pendulum's pace). */
   settle() {
-    for (let pass = 0; pass < 2; pass++) for (const c of this.couplings) if (c.on) this.matchSpeeds(c);
+    this.matchAll();
+  }
+  /** Every meshing pair's speeds to its ratio, round the whole train until they agree: one pass each
+   *  was fine for a pair, but along a train with big ratios (a clock: 12, 8, 7.5) the pairs undo each
+   *  other's work and it slips. (Up to 24 passes; stops when every pair is within 0.01 %.) */
+  private matchAll() {
+    const on = this.couplings.filter((c) => c.on);
+    if (!on.length) return;
+    if (on.length === 1) return this.matchSpeeds(on[0]);
+    for (let pass = 0; pass < 24; pass++) {
+      let worst = 0;
+      for (const c of on) {
+        const t = this.terms(c);
+        const scale = Math.abs(t.ra * v3(c.a.rb.angvel()).dot(t.pa.n)) + Math.abs(t.rb * v3(c.b.rb.angvel()).dot(t.nb)) + 1e-6;
+        worst = Math.max(worst, Math.abs(t.cdot) / scale);
+        this.matchSpeeds(c);
+      }
+      if (worst < 1e-4) break;
+    }
   }
   /** How much a twist about `n` changes this body's spin, counting the gears it drives (they turn
    *  with it): tried out on the speeds, then put back. */
@@ -253,16 +271,24 @@ export class Mechanics {
     const p = v3(t).sub(c).applyQuaternion(rq).add(c);
     m.rb.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
     m.rb.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
-    m.theta = (m.theta ?? 0) + a;
-    m.qPrev = q;
+    // every gear on this body turned with it (a wheel and its pinion on one arbor): before, only this
+    // one counted it, so the other's angle lost each turn and a train of compound wheels slipped
+    // (a clock's minute wheel ran 300x too far)
+    for (const s of this.items) {
+      if (s.rb !== m.rb) continue;
+      s.theta = (s.theta ?? 0) + a * (s === m ? 1 : n.dot(this.pose(s).n));
+      s.qPrev = q;
+    }
   }
   /** After the step: speeds back to the ratio, and the pair turned back to exactly where the ratio
    *  says (shared by their inertia: the light one gives way). */
   after(_dt: number) {
     for (const m of this.items) if (m.def.kind !== 'mecanum' && m.def.kind !== 'omni') this.measure(m);
-    for (const c of this.couplings) {
+    this.matchAll();
+    // (positions too, a few times round: each pair put right moves its neighbours a little)
+    const passes = this.couplings.filter((c) => c.on).length > 1 ? 4 : 1;
+    for (let pass = 0; pass < passes; pass++) for (const c of this.couplings) {
       if (!c.on) continue;
-      this.matchSpeeds(c);
       const e = this.where(c) - c.err;
       if (Math.abs(e) < 1e-6) continue;
       const pa = this.pose(c.a), pb = this.pose(c.b);

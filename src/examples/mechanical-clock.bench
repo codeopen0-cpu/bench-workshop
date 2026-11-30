@@ -1,0 +1,28 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Mechanical clock (4-day)",
+ "glue": "none",
+ "parts": [
+  { "uid": "esc", "type": "escapement", "name": "Escapement", "params": { "kind": "pendulum", "teeth": 60, "module": 0.1, "L": 24.8, "bob": 60, "period": 0.5, "impulse": 3, "start": 6 }, "parent": null, "pos": [0, 30, 0], "rot": [0, 0.7071068, 0.7071068, 0], "pinned": true },
+  { "uid": "escpin", "type": "gear", "name": "Escape pinion", "params": { "teeth": 8, "module": 0.1, "thickness": 0.5, "color": "#c9a45a" }, "parent": { "uid": "esc", "body": "wheel" }, "pos": [0, 0.125, 0], "rot": [0, 0, 0, 1] },
+  { "uid": "sec", "type": "rod", "name": "Seconds hand", "params": { "r": 0.05, "len": 2.8, "material": "aluminium", "flex": "rigid", "color": "#c0392b" }, "parent": { "uid": "esc", "body": "wheel" }, "pos": [0, 0.7, 0], "rot": [0.7071068, 0, 0, 0.7071068] },
+
+  { "uid": "third", "type": "axle", "name": "Third arbor", "params": { "length": 1.6, "friction": 0.0005, "turns": "both" }, "parent": null, "pos": [-3.4, 30, -0.6], "rot": [0, 0.7071068, 0.7071068, 0], "pinned": true },
+  { "uid": "thirdwheel", "type": "gear", "name": "Third wheel", "params": { "teeth": 60, "module": 0.1, "thickness": 0.3, "color": "#d8b46a" }, "parent": { "uid": "third", "body": "shaft" }, "pos": [0, -0.35, 0], "rot": [0, 0, 0, 1] },
+  { "uid": "thirdpin", "type": "gear", "name": "Third pinion", "params": { "teeth": 8, "module": 0.1, "thickness": 0.5, "color": "#c9a45a" }, "parent": { "uid": "third", "body": "shaft" }, "pos": [0, 0.2, 0], "rot": [0, 0, 0, 1] },
+
+  { "uid": "centre", "type": "axle", "name": "Minute arbor", "params": { "length": 2.6, "friction": 0.0005, "turns": "both" }, "parent": null, "pos": [-5.2, 26.8823, -0.6], "rot": [0, 0.7071068, 0.7071068, 0], "pinned": true },
+  { "uid": "centrewheel", "type": "gear", "name": "Centre wheel", "params": { "teeth": 64, "module": 0.1, "thickness": 0.3, "color": "#d8b46a" }, "parent": { "uid": "centre", "body": "shaft" }, "pos": [0, -0.2, 0], "rot": [0, 0, 0, 1] },
+  { "uid": "centrepin", "type": "gear", "name": "Centre pinion", "params": { "teeth": 8, "module": 0.1, "thickness": 0.5, "color": "#c9a45a" }, "parent": { "uid": "centre", "body": "shaft" }, "pos": [0, 0.5, 0], "rot": [0, 0, 0, 1] },
+  { "uid": "min", "type": "rod", "name": "Minute hand", "params": { "r": 0.08, "len": 4.2, "material": "aluminium", "flex": "rigid", "color": "#222222" }, "parent": { "uid": "centre", "body": "shaft" }, "pos": [0, 1.35, 0], "rot": [0.7071068, 0, 0, 0.7071068] },
+
+  { "uid": "spring", "type": "mainspring", "name": "Mainspring", "params": { "width": 20, "thick": 0.4, "length": 150, "R": 2.5, "teeth": 96, "module": 0.1, "wound": 8, "material": "springSteel" }, "parent": null, "pos": [-5.2, 21.6823, 2.05], "rot": [0, 0.7071068, 0.7071068, 0], "pinned": true },
+  { "uid": "hour", "type": "rod", "name": "Hour hand", "params": { "r": 0.1, "len": 3, "material": "aluminium", "flex": "rigid", "color": "#222222" }, "parent": { "uid": "spring", "body": "barrel" }, "pos": [0, 2.35, 0.7], "rot": [0.7071068, 0, 0, 0.7071068] },
+
+  { "uid": "case", "type": "block", "name": "Back board", "params": { "w": 18, "h": 40, "d": 1, "material": "wood", "flex": "rigid", "color": "#6b4f35" }, "parent": null, "pos": [-3, 0, -1.8], "rot": [0, 0, 0, 1], "pinned": true }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": []
+}
