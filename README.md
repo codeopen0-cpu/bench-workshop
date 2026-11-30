@@ -68,6 +68,15 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   a quadcopter that follows a ball: its own flight controller sketch (ESP32-S3, MPU-6050, sonar).
   For drones and rovers there are a compass, a barometer, a laser rangefinder and an optical flow
   sensor (PMW3901) in the libraries.
+- **Springs and clocks:** coil springs (compression and extension, as stiff as their wire, size and
+  material make them), a mainspring you wind from the run panel, and a clock escapement (pendulum or
+  balance wheel) that lets the train on half a tooth a beat: the Spring clock example has a seconds
+  hand. Blocks, plates and rods can be made bendy (a steel ruler, a PETG flexure, a TPU strip), and
+  an imported 3D model can be a coil spring, a spiral spring or bendy, its wire and coils worked out
+  from the model. Rubber bands go between any two points; pushed too far, things take a set or snap.
+- **Batteries that run down:** what a run uses is gone at the next run, and they lose charge on the
+  shelf between sessions (NiMH fast, lithium hardly). Battery time (project settings) speeds it up to
+  watch a pack go flat.
 - **Boards:** Arduino Nano and Mega, ESP8266 (NodeMCU, D1 mini), ESP32, ESP32-S3 and C3, Pico and
   Pico W. ESP32s talk over ESP-NOW; a PS2 controller library is played with a game pad.
 - **Sensors that see:** distance (HC-SR04), a thermal camera (AMG8833, with the Adafruit_AMG88xx

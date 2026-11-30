@@ -98,13 +98,14 @@ export const axle: PartType = {
   id: 'axle',
   name: 'Axle (free)',
   category: 'Motion',
-  description: 'A shaft turning freely in a bearing block: for the gears, pulleys and wheels that aren\'t on a motor. Put the block on something; the shaft sticks out of it (away from the face), and gears and pulleys go on its end.',
+  description: 'A shaft turning freely in a bearing block: for the gears, pulleys and wheels that aren\'t on a motor. Put the block on something; the shaft sticks out of it (away from the face), and gears and pulleys go on its end. Set "Turns" to one way for a ratchet: its click lets it turn only that way (to wind a spring by hand, or a clock\'s click).',
   swatch: '#b9bec7',
   params: [
     { key: 'length', label: 'Shaft length', kind: 'number', min: 0.5, max: 30, step: 0.1, unit: 'cm' },
     { key: 'friction', label: 'Bearing friction (kg*cm)', kind: 'number', min: 0, max: 2, step: 0.0005 },
+    { key: 'turns', label: 'Turns', kind: 'select', options: [{ value: 'both', label: 'Both ways' }, { value: 'ccw', label: 'One way (ratchet), anticlockwise' }, { value: 'cw', label: 'One way (ratchet), clockwise' }] },
   ],
-  defaults: { length: 2.5, friction: 0.0005 }, // (a small ball bearing: light gears spin on)
+  defaults: { length: 2.5, friction: 0.0005, turns: 'both' }, // (a small ball bearing: light gears spin on)
   mountBody: 'base',
   build: (p) => {
     const hb = 1.0, L = p.length;
@@ -116,7 +117,8 @@ export const axle: PartType = {
           colliders: [{ shape: { kind: 'cylinder', halfHeight: L / 2, radius: 0.3 } }],
           visual: group(mesh(new THREE.CylinderGeometry(0.3, 0.3, L, 20), '#c7c9cc', 0, 0, 0, { metalness: 0.7, roughness: 0.3 })) },
       ],
-      joints: [{ kind: 'revolute', name: 'bearing', a: 'base', b: 'shaft', anchor: [0, hb, 0], axis: [0, 1, 0], actuator: { kind: 'free', maxTorque: p.friction, speed: 0, ratedVolts: 1 } }],
+      // (a ratchet's click: it turns one way, seen looking down at the shaft's end, and holds the other)
+      joints: [{ kind: 'revolute', name: 'bearing', a: 'base', b: 'shaft', anchor: [0, hb, 0], axis: [0, 1, 0], actuator: { kind: 'free', maxTorque: p.friction, speed: 0, ratedVolts: 1, ...(p.turns === 'ccw' ? { oneWay: 1 as const } : p.turns === 'cw' ? { oneWay: -1 as const } : {}) } }],
     };
   },
 };

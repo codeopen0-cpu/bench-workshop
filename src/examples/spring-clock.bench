@@ -1,0 +1,14 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Spring clock",
+ "parts": [
+  { "uid": "esc", "type": "escapement", "name": "Escapement", "params": { "kind": "pendulum", "teeth": 60, "module": 0.06, "L": 24.8, "bob": 60, "period": 0.5, "impulse": 3, "start": 6 }, "parent": null, "pos": [0, 30, 0], "rot": [0, 0.7071068, 0.7071068, 0], "pinned": true },
+  { "uid": "spring", "type": "mainspring", "name": "Mainspring", "params": { "width": 3, "thick": 0.06, "length": 30, "R": 1.2, "teeth": 48, "module": 0.06, "wound": 5, "material": "springSteel" }, "parent": null, "pos": [3.24, 30, 0.25], "rot": [0, 0.7071068, 0.7071068, 0], "pinned": true },
+  { "uid": "hand", "type": "rod", "name": "Seconds hand", "params": { "r": 0.05, "len": 3.2, "material": "aluminium", "flex": "rigid", "color": "#e8e8e8" }, "parent": { "uid": "esc", "body": "wheel" }, "pos": [0, 0.2, 0], "rot": [0.7071068, 0, 0, 0.7071068] },
+  { "uid": "post", "type": "block", "name": "Stand", "params": { "w": 10, "h": 36, "d": 1, "material": "wood", "flex": "rigid", "color": "#6b4f35" }, "parent": null, "pos": [1.5, 0, -1.2], "rot": [0, 0, 0, 1], "pinned": true }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": []
+}

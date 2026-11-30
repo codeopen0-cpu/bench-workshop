@@ -26,8 +26,10 @@ import { benchAudio } from './lib/sound';
 import { addPinMarkers, pinDef, pinWorld, removePinMarkers, WIRE_COLORS, WireLayer } from './wiring';
 import { CATEGORIES, PART_BY_ID, PARTS } from './parts/catalog';
 import type { PartType, Q4, V3 } from './parts/types';
-import { newProject, newUid, parentFirst, subtree, uniqueName, validate, wireLengthFor, type PartInst, type PinRef, type Project } from './project';
+import { newProject, newUid, parentFirst, subtree, uniqueName, validate, wireLengthFor, type Band, type PartInst, type PinRef, type Project } from './project';
 import { Sim, STEP } from './sim';
+import { bandK, bandMesh, placeBand } from './elastic';
+import { afterShelf, chemistryOf } from './parts/power';
 import { DEFAULT_GLUE, findBonds, GlueCheck, GLUES } from './glue';
 import { LoadsPanel, LoadWatch } from './ui/loads';
 import { BalanceView } from './ui/balance';
@@ -55,6 +57,8 @@ export class App {
   placing: { type: PartType; ghost: PartView; spin: number; valid: boolean; hit: ReturnType<Stage['pick']> } | null = null;
   gluing: string | null = null; // picking what the selected part gets glued to
   belting: string | null = null; // picking the pulley the selected one gets a belt to
+  /** stretching a rubber band: picking its first end, then its second */
+  banding: { from: Band['a'] | null } | null = null;
   /** a game pad / the keyboard playing a PS2 controller library's receiver */
   private pad = new PadInput();
   /** the control API: the bench driven by programs on this PC (toolbar: API) */
@@ -226,6 +230,29 @@ export class App {
   private statusEls = { mode: el('span', { className: 'mode-pill mode-build', textContent: 'BUILD' }), parts: el('span'), time: el('span'), log: el('span', { id: 'log' }) };
   private readouts: (() => void)[] = [];
   private controlsRedraw = 0;
+  /** a run changed parts' settings (batteries' charge): saved once it stops */
+  private paramsTouched = false;
+  /** Batteries lose charge on the shelf: from when the project was last changed until now. */
+  private shelfTime(p: Project) {
+    const at = p.savedAt ? Date.parse(p.savedAt) : NaN;
+    if (!Number.isFinite(at)) return '';
+    const days = (Date.now() - at) / 86400000;
+    if (days < 0.02) return '';
+    const lost: string[] = [];
+    for (const inst of p.parts) {
+      const ch = chemistryOf(inst.type, inst.params);
+      if (!ch) continue;
+      const before = Number(inst.params.charge ?? PART_BY_ID.get(inst.type)?.defaults.charge ?? 100);
+      const after = afterShelf(ch, before, days);
+      if (before - after < 0.05) continue;
+      inst.params.charge = Math.round(after * 10) / 10;
+      lost.push(`${inst.name} ${before.toFixed(1)} -> ${inst.params.charge} %`);
+    }
+    if (!lost.length) return '';
+    const span = days < 1 ? `${Math.round(days * 24)} hours` : `${Math.round(days)} days`;
+    console.info(`[battery] ${span} on the shelf: ${lost.join(', ')}`);
+    return `batteries lost charge sitting for ${span}: ${lost.join(', ')}`;
+  }
   private fps = 0;
 
   constructor(private R: typeof RAPIER_NS) {
@@ -352,8 +379,9 @@ export class App {
     if (saved) {
       const { project, problems } = validate(JSON.parse(saved));
       if (project && project.parts.length) {
+        const shelf = this.shelfTime(project);
         this.project = project;
-        this.log(`your last bench is back (${project.parts.length} parts)` + (problems.length ? `; ${problems.join('; ')}` : ''));
+        this.log(`your last bench is back (${project.parts.length} parts)` + (problems.length ? `; ${problems.join('; ')}` : '') + (shelf ? `; ${shelf}` : ''));
       }
     }
     this.rebuild();
@@ -461,6 +489,7 @@ export class App {
   }
   private changed(rebuild = true) {
     this.dirty = true;
+    this.project.savedAt = new Date().toISOString(); // (batteries' shelf time counts from here)
     if (rebuild) this.rebuild();
     this.refreshAll();
     try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(this.project)); } catch { /* storage off: no autosave */ }
@@ -919,6 +948,7 @@ export class App {
     this.project.parts = this.project.parts.filter((p) => p.uid !== gone);
     this.project.wires = this.project.wires.filter((w) => w.a.uid !== gone && w.b.uid !== gone);
     if (this.project.belts) this.project.belts = this.project.belts.filter((b) => b.a !== gone && b.b !== gone);
+    if (this.project.bands) this.project.bands = this.project.bands.filter((b) => b.a.uid !== gone && b.b.uid !== gone);
     delete this.project.programs[gone];
     this.selected = null;
     this.changed();
@@ -989,6 +1019,61 @@ export class App {
     this.snapshot();
     this.project.belts = (this.project.belts ?? []).filter((x) => x.id !== id);
     this.changed();
+  }
+  /** A rubber band between two points on parts (in their bodies' frames): unstretched a little shorter
+   *  than the gap, so it holds itself on. */
+  addBand(a: Band['a'], b: Band['a']) {
+    const pa = this.bandEnd(a), pb = this.bandEnd(b);
+    if (!pa || !pb) return null;
+    const d = pa.distanceTo(pb);
+    if (d < 0.3) {
+      this.log('a rubber band needs its two ends apart', 'warn');
+      return null;
+    }
+    this.snapshot();
+    const band: Band = { id: newUid(), a, b, rest: Math.max(0.5, Math.round(d * 0.85 * 10) / 10), width: 1.5, thick: 0.8, color: '#c8553d' };
+    (this.project.bands ??= []).push(band);
+    this.changed();
+    this.log(`rubber band from ${this.nameOf(a.uid)} to ${this.nameOf(b.uid)}: ${band.rest} cm unstretched, ${d.toFixed(1)} cm on (${(bandK(band) / 1e5).toFixed(2)} N per cm it stretches)`);
+    return band.id;
+  }
+  removeBand(id: string) {
+    this.snapshot();
+    this.project.bands = (this.project.bands ?? []).filter((x) => x.id !== id);
+    this.changed();
+  }
+  /** a band's end, where it is now (built or running) */
+  private bandEnd(e: Band['a']) {
+    const o = this.views.get(e.uid)?.bodies.get(e.body);
+    if (!o) return null;
+    o.updateWorldMatrix(true, false);
+    return new THREE.Vector3(...e.at).applyMatrix4(o.matrixWorld);
+  }
+  private bandGroup = new THREE.Group();
+  private bandMeshes = new Map<string, THREE.Mesh>();
+  private drawBands() {
+    if (!this.bandGroup.parent) this.stage.overlay.add(this.bandGroup);
+    const live = new Set<string>();
+    for (const b of this.project.bands ?? []) {
+      const pa = this.bandEnd(b.a), pb = this.bandEnd(b.b);
+      if (!pa || !pb) continue;
+      live.add(b.id);
+      let m = this.bandMeshes.get(b.id);
+      if (!m) {
+        m = bandMesh(b.color);
+        m.userData.bandId = b.id;
+        this.bandGroup.add(m);
+        this.bandMeshes.set(b.id, m);
+      }
+      const st = this.sim?.elastic.bandState(b.id);
+      m.visible = !st?.broken;
+      placeBand(m, pa, pb, b.width, b.thick, Math.max(0, (pa.distanceTo(pb) - b.rest) / b.rest));
+    }
+    for (const [id, m] of this.bandMeshes) if (!live.has(id)) {
+      m.geometry.dispose();
+      this.bandGroup.remove(m);
+      this.bandMeshes.delete(id);
+    }
   }
   /** belts drawn round their pulleys, wherever the pulleys are now (built or running) */
   private beltGroup = new THREE.Group();
@@ -1071,7 +1156,7 @@ export class App {
     try {
       const views = parentFirst(this.project.parts).map((p) => this.views.get(p.uid)!);
       const bonds = findBonds(views); // (where each glued part sits: before the bodies move to the run scene)
-      this.sim = new Sim(this.R, views, this.stage.runRoot, (m, l) => this.log(m, l), this.project.belts ?? []);
+      this.sim = new Sim(this.R, views, this.stage.runRoot, (m, l) => this.log(m, l), this.project.belts ?? [], this.project.bands ?? []);
       this.sim.glue = this.glueCheck = new GlueCheck(this.sim, bonds, this.project.glue ?? DEFAULT_GLUE, (m, l) => this.log(m, l));
       if ((this.project.gravity ?? 1) !== 1) this.sim.setGravity(this.project.gravity ?? 1);
       for (const w of this.project.wires) {
@@ -1093,6 +1178,7 @@ export class App {
         log: (m, l) => this.log(m, l),
         program: (uid) => this.project.programs[uid],
         error: (uid, line, msg) => this.dock.markError(uid, line, msg),
+        paramsChanged: () => { this.paramsTouched = true; },
         // (a board's Bluetooth phone buttons come and go: the run panel is drawn again, a moment later)
         controlsChanged: () => {
           if (this.controlsRedraw) return;
@@ -1168,6 +1254,11 @@ export class App {
     this.rebuild(); // everything back where it was built
     this.refreshAll();
     this.log('stopped: back to building (positions as built)');
+    if (this.paramsTouched) {
+      // (batteries keep the charge they ran down to: saved with the project)
+      this.paramsTouched = false;
+      this.changed(false);
+    }
   }
 
   private frame(t: number) {
@@ -1203,6 +1294,7 @@ export class App {
     this.wires.sync(broken?.size ? this.project.wires.filter((w) => !broken.has(w.id)) : this.project.wires, this.views, this.selectedWire);
     if (Math.floor(t / 200) !== Math.floor((t - dt * 1000) / 200)) this.refreshReadouts();
     if (this.project.belts?.length || this.beltMeshes.size) this.drawBelts();
+    if (this.project.bands?.length || this.bandMeshes.size) this.drawBands();
     this._ins?.update();
     this._balance?.update();
     this.stage.render();
@@ -1486,6 +1578,28 @@ export class App {
         return;
       }
       if (this.selectedWire) this.selectedWire = null;
+      if (this.banding) {
+        // a rubber band's ends: a point on a part each (in that part's body's frame)
+        const uid = hit?.object.userData.uid as string | undefined, body = (hit?.object.userData.body as string | undefined) ?? 'body';
+        const o = uid ? this.views.get(uid)?.bodies.get(body) : undefined;
+        if (!hit || !uid || !o) {
+          this.banding = null;
+          this.refreshAll();
+          return;
+        }
+        o.updateWorldMatrix(true, false);
+        const at = o.worldToLocal(hit.point.clone()).toArray().map((x) => Math.round(x * 1000) / 1000) as V3;
+        if (!this.banding.from) {
+          this.banding.from = { uid, body, at };
+          this.refreshAll();
+          return;
+        }
+        const from = this.banding.from;
+        this.banding = null;
+        this.addBand(from, { uid, body, at });
+        this.refreshAll();
+        return;
+      }
       if (this.belting) {
         const from = this.belting;
         this.belting = null;
@@ -1663,6 +1777,7 @@ export class App {
     this.stop();
     this.dock.flush(); // (typing in the program editor belongs to the old project)
     this.snapshot();
+    const shelf = this.shelfTime(project);
     this.project = project;
     this.filePath = from;
     this.selected = null;
@@ -1672,7 +1787,7 @@ export class App {
     this.showGravity();
     this.dirty = false;
     this.stage.frame([this.stage.partsRoot]);
-    this.log(`opened ${project.name} (${project.parts.length} parts)`);
+    this.log(`opened ${project.name} (${project.parts.length} parts)` + (shelf ? `; ${shelf}` : ''));
   }
   newBench() {
     this.stop();
@@ -1966,6 +2081,7 @@ export class App {
     if (this.placing) this.hint(`Click on the bench or a part to put ${this.placing.type.name} there  ·  R turn  ·  Shift-click keeps placing  ·  Esc stop`);
     else if (this.gluing) this.hint(`Click the part to glue ${this.nameOf(this.gluing)} to  ·  click empty space to cancel`);
     else if (this.belting) this.hint(`Click the pulley the belt from ${this.nameOf(this.belting)} goes to  ·  click empty space to cancel`);
+    else if (this.banding) this.hint(this.banding.from ? `Click where the rubber band from ${this.nameOf(this.banding.from.uid)} stretches to  ·  click empty space to cancel` : 'Click where the rubber band starts (on any part)  ·  click empty space to cancel');
     else if (this.wiring) this.hint(this.wireStart ? `From ${this.pinLabel(this.wireStart)}: click the pin to wire it to  ·  Esc cancel` : 'Wire tool: click a pin, then another pin  ·  C or Esc to leave');
     else if (m !== 'build') this.hint('Drag a part to push it  ·  click a button to press it  ·  the panel on the right shows what each part is doing  ·  Esc back to building');
     else if (!this.project.parts.length) this.hint('Pick a part on the left, then click on the bench to place it  ·  or open one of the Examples');
@@ -2038,6 +2154,13 @@ export class App {
         el('div', { className: 'field' }, el('label', { textContent: 'Bench Wi-Fi password' }), el('input', { type: 'text', value: wifi.pass, maxLength: 63, onchange: setWifi('pass') })),
         el('div', { className: 'note', textContent: 'Boards with Wi-Fi (ESP32) join this network: WiFi.begin("name", "password") must match. Their web pages open from the run panel.' }),
       );
+      // batteries: as fast as real life, or sped up to watch them run down
+      const bt = this.project.batteryTime ?? 1;
+      const btSel = el('select', { onchange: (e: Event) => { this.snapshot(); const x = Number((e.target as HTMLSelectElement).value); this.project.batteryTime = x > 1 ? x : undefined; this.changed(false); } }) as HTMLSelectElement;
+      for (const [x, label] of [[1, 'Real time'], [60, '60x: an hour a minute'], [600, '600x: 10 hours a minute'], [3600, '3600x: an hour a second']] as [number, string][])
+        btSel.append(el('option', { value: String(x), textContent: label, selected: x === bt }));
+      box.append(el('div', { className: 'field' }, el('label', { textContent: 'Battery time' }), btSel),
+        el('div', { className: 'note', textContent: 'Batteries drain as the parts use them and keep what they have left for the next run (set a battery\'s charge back to 100 for fresh ones). They also lose a little sitting on the shelf, by their kind: NiMH most. Speed the battery time up to watch one run down.' }));
       box.append(el('div', { className: 'note', innerHTML:
         'Parts glue to whatever you place them on. Moving a part moves everything glued to it.<br><br>' +
         '<span class="kbd">W</span> move &nbsp;<span class="kbd">E</span> rotate &nbsp;<span class="kbd">R</span> turn 90° &nbsp;<span class="kbd">F</span> zoom to it<br>' +
@@ -2082,6 +2205,22 @@ export class App {
         bx.append(el('div', { className: 'row' }, el('span', { textContent: `to ${this.nameOf(other)}`, style: 'flex:1' }), el('button', { textContent: 'Remove', onclick: () => this.removeBelt(b.id) })));
       }
       bx.append(el('div', { className: 'row' }, el('button', { textContent: this.belting ? 'Click a pulley...' : 'Belt to...', className: this.belting ? 'active' : '', title: 'Put a belt from this pulley round another one: they turn together', onclick: () => { this.belting = this.belting ? null : inst.uid; this.gluing = null; this.refreshAll(); } })));
+      box.append(bx);
+    }
+    {
+      // rubber bands on this part: each pulls its two ends together (elastic.ts)
+      const bands = (this.project.bands ?? []).filter((b) => b.a.uid === inst.uid || b.b.uid === inst.uid);
+      const bx = el('div', { className: 'box' });
+      if (bands.length) bx.append(el('div', { textContent: 'Rubber bands:' }));
+      for (const b of bands) {
+        const other = b.a.uid === inst.uid ? b.b.uid : b.a.uid;
+        const rest = el('input', { type: 'number', min: '0.5', max: '200', step: '0.1', value: String(b.rest), title: 'unstretched length, cm (shorter = pulls harder)', style: 'width:64px',
+          onchange: (e: Event) => { const x = Number((e.target as HTMLInputElement).value); if (x > 0) { this.snapshot(); b.rest = x; this.changed(false); } } });
+        bx.append(el('div', { className: 'row' }, el('span', { textContent: `to ${other === inst.uid ? 'itself' : this.nameOf(other)}, unstretched`, style: 'flex:1' }), rest, el('span', { textContent: 'cm' }),
+          el('button', { textContent: 'Remove', onclick: () => this.removeBand(b.id) })));
+      }
+      bx.append(el('div', { className: 'row' }, el('button', { textContent: this.banding ? 'Click two points...' : 'Rubber band...', className: this.banding ? 'active' : '', title: 'Stretch a rubber band between two points: click where it starts, then where it goes. It pulls them together, harder the more it stretches; past 8x its length it snaps.',
+        onclick: () => { this.banding = this.banding ? null : { from: null }; this.gluing = null; this.belting = null; this.refreshAll(); } })));
       box.append(bx);
     }
     const pos = el('div', { className: 'note' });
@@ -2202,9 +2341,10 @@ export class App {
     this.toast('Left: parts. Click one, then click where it goes (on the bench or on another part: it gets glued there). ' +
       'Wire (C): click a pin, then another. Program: write the selected board\'s code. ' +
       'Finding a part: type in the search box at the top of the parts list (Ctrl+F; Enter picks the first one). The Libraries window has its own search. ' +
-      'Mechanics: gears mesh when their teeth meet (by tooth count); pulleys turn together through a belt (select one, Belt to...); an Axle (free) holds gears and pulleys; a Tank track has its own motor; mecanum and omni wheels drive any way. ' +
+      'Mechanics: gears mesh when their teeth meet (by tooth count); pulleys turn together through a belt (select one, Belt to...); an Axle (free) holds gears and pulleys (its "Turns" setting makes it a ratchet: one way only); a Tank track has its own motor; mecanum and omni wheels drive any way. ' +
+      'Springs: a Coil spring squeezes or stretches and pushes back; a Mainspring drives a gear train (select it while running to wind it); an Escapement lets a clock\'s train on one beat at a time (see the Spring clock example). A Block, Plate or Rod set to "Bends" springs back, and an imported 3D model can be a coil spring, spiral spring or bendy (its "Elastic" setting). Rubber band: select a part, Rubber band..., then click the two points. Pushed past what they take, things take a set or snap. ' +
       'ESP32s talk to each other with ESP-NOW (esp_now.h, by MAC address), and BluetoothSerial shows in the serial monitor marked [BT]. ' +
-      'Bluetooth LE (ArduinoBLE.h, UNO R4 WiFi and ESP32s): the run panel is a phone: "Phone: connect", see the values, write the writable ones. The UNO R4 WiFi\'s 12 x 8 LED matrix shows what Arduino_LED_Matrix.h / ArduinoGraphics.h draw. A Speaker amp (MAX98357A) plays an ESP32\'s I2S sound (ESP_I2S.h or driver/i2s.h) through a Speaker. Batteries show how long a full charge lasts at the run\'s average draw (and say so when you press Stop).A PS2 controller (library) is played with a game pad plugged into this PC, or the keyboard (arrows, 1-4, Q / E, Enter, I J K L). ' +
+      'Bluetooth LE (ArduinoBLE.h, UNO R4 WiFi and ESP32s): the run panel is a phone: "Phone: connect", see the values, write the writable ones. The UNO R4 WiFi\'s 12 x 8 LED matrix shows what Arduino_LED_Matrix.h / ArduinoGraphics.h draw. A Speaker amp (MAX98357A) plays an ESP32\'s I2S sound (ESP_I2S.h or driver/i2s.h) through a Speaker. Batteries show how long a full charge lasts at the run\'s average draw (and say so when you press Stop); what a run uses stays used, and they lose a little on the shelf between sessions (set a battery\'s Charge to 100 for a fresh one; project settings > Battery time runs them down faster). A PS2 controller (library) is played with a game pad plugged into this PC, or the keyboard (arrows, 1-4, Q / E, Enter, I J K L). ' +
       'Flying: a Brushless motor + propeller on an ESC (servo signal from a board: 1000 us to arm, up to 2000 for full thrust); wired straight it turns clockwise, two phase wires swapped counter-clockwise, to suit its propeller. ' +
       'The move / turn arrows sit at the centre of the selected part (Grid menu: or its centre of mass, or its base). ' +
       'API (toolbar): your own programs drive the bench at http://127.0.0.1:7420/ (run, step, positions, buttons, serial; GET / there lists it all; this PC only, never web pages). ' +

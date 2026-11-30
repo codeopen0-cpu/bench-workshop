@@ -50,16 +50,78 @@ export interface ActuatorSpec {
   /** (stepper kind) a multi-turn servo: it knows where it is, so it never loses steps; overloaded,
    *  it stalls and keeps trying, as a servo does */
   feedback?: boolean;
+  /** (free kind) a ratchet: it turns only one way (1: + about its axis, -1: the other), and holds
+   *  against the other with this much (kg*cm) */
+  oneWay?: 1 | -1;
+  holdTorque?: number;
+}
+
+/** An elastic joint (elastic.ts): it springs back to where it started, as stiff as its material and
+ *  shape make it. revolute: a torsion or spiral spring; prismatic: a coil spring; ball: a piece of a
+ *  bendy object bending (about the two axes across `axis`) and twisting (about `axis`). */
+export interface SpringDef {
+  /** stiffness: revolute g*cm^2/s^2 per rad (torque per radian); prismatic g/s^2 (force per cm);
+   *  ball: bending, per rad, about the first axis across */
+  k: number;
+  /** ball: bending about the second axis across (`across` names the first), and twisting */
+  k2?: number;
+  kTwist?: number;
+  /** ball: the first axis across `axis` (part frame) */
+  across?: V3;
+  /** damping as a share of critical (default 0.02: a springy part rings for a while) */
+  zeta?: number;
+  /** prismatic: travel from the start, cm (the coils touching; the most it stretches) */
+  min?: number;
+  max?: number;
+  /** past this from rest (cm, rad; ball: rad of bend) it takes a set; past breakAt it breaks */
+  yieldAt?: number;
+  breakAt?: number;
+  /** a mainspring: wound (rad) at the start, and windable by its part's controls */
+  wind?: number;
+  windable?: boolean;
+  /** the most it can be wound (rad): beyond it, it slips (a mainspring's bridle) */
+  maxWind?: number;
+  /** a windable one that snaps when forced past maxWind (3D-printed: no bridle to slip on) */
+  brittle?: boolean;
+  /** prismatic: its length at rest (cm), for its status */
+  restLen?: number;
+  /** what it was worked out to be (an imported model's spring: its wire, coils, rate), for its status */
+  info?: string[];
+  /** what it is, for messages ("the mainspring") */
+  label?: string;
+  /** ball: the piece's length (cm) and half its thickness across `across` (cu) and across the other
+   *  way (cv), its material's stiffness (g/(cm*s^2)) and the stress it takes a set at and breaks at
+   *  (same units): the joint works out how hard it is bent */
+  bend?: { s: number; cu: number; cv: number; E: number; yieldStress: number; breakStress: number };
+  /** redraws its look: how far it is from rest (cm or rad), the wind (rad), how far it has turned */
+  look?: (s: { travel: number; wind: number; turned: number }) => void;
 }
 
 export interface JointDef {
-  kind: 'revolute' | 'prismatic'; // turns about the axis / slides along it
+  kind: 'revolute' | 'prismatic' | 'ball'; // turns about the axis / slides along it / bends any way (springs only)
   name: string;
   a: string; // body that stays (e.g. the servo case)
   b: string; // body that turns (the horn)
   anchor: V3; // part frame
   axis: V3; // part frame, unit
   actuator?: ActuatorSpec;
+  /** it springs back (elastic.ts) */
+  spring?: SpringDef;
+}
+
+/** A clock's escapement (elastic.ts): the escape wheel (a gear on `wheel`, turned by the train) is held
+ *  still, and let on half a tooth each time the oscillator (`osc`: a pendulum, or a balance wheel on a
+ *  hairspring) swings through the middle, giving it a push as it goes. */
+export interface EscapementDef {
+  wheel: string; // body names; both turn about `axis` on joints from `frame`
+  osc: string;
+  frame: string;
+  teeth: number;
+  /** how far either side of the middle the oscillator is pushed, degrees */
+  impulseDeg: number;
+  /** its swing at the start, degrees either side (a nudge to set it going) */
+  startDeg: number;
+  kind: 'pendulum' | 'balance';
 }
 
 export interface ParamDef {
@@ -148,6 +210,7 @@ export interface PartBuild {
   ports?: PortDef[];
   mech?: MechDef[];
   thruster?: ThrusterDef;
+  escapement?: EscapementDef;
 }
 
 export interface PartType {

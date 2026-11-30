@@ -4,6 +4,7 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import { kickAt, kickTwist } from './kicks';
 import { Mechanics } from './mechanics';
+import { ElasticSim, type BandDef } from './elastic';
 import { drawThruster, stepThruster, type Thruster } from './thrusters';
 import { placeTrackLinks, type TrackLook } from './parts/mechanics';
 import * as THREE from 'three';
@@ -42,6 +43,8 @@ export interface JointRec {
   axis: THREE.Vector3;
   slide: boolean;
   act: Actuator | null;
+  /** an elastic joint that snapped: it isn't made again */
+  broken?: boolean;
 }
 export interface Group {
   key: string;
@@ -83,6 +86,8 @@ export interface Actuator {
   slide: boolean;
   la: THREE.Vector3; // the joint's anchor in each side's body frame (slide joints measure between them)
   lb: THREE.Vector3;
+  /** a ratchet (a free axle that turns one way): holding against being turned back now */
+  holding?: boolean;
 }
 
 const keyOf = (uid: string, body: string) => `${uid}/${body}`;
@@ -142,6 +147,7 @@ export class Sim {
     runRoot: THREE.Group,
     private log: (msg: string, level?: 'info' | 'warn' | 'bad') => void,
     belts: { a: string; b: string }[] = [],
+    bands: BandDef[] = [],
   ) {
     this.world = new R.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = STEP;
@@ -233,7 +239,8 @@ export class Sim {
       this.groups.push(g);
     }
 
-    // 3. joints, with motors where the part has an actuator there
+    // 3. joints, with motors where the part has an actuator there (springs: elastic.ts)
+    this.elastic = new ElasticSim(R, this.world, STEP, log, () => this.g, () => this.time);
     for (const v of views)
       for (const j of v.build.joints) {
         const ga = this.byKey.get(keyOf(v.inst.uid, j.a))!, gb = this.byKey.get(keyOf(v.inst.uid, j.b))!;
@@ -250,7 +257,7 @@ export class Sim {
           lb: new THREE.Vector3(anchor.x - pb.x, anchor.y - pb.y, anchor.z - pb.z),
           axis, slide: j.kind === 'prismatic', act: null,
         };
-        if (j.actuator) {
+        if (j.actuator && !j.spring) {
           const spec = j.actuator;
           const start = spec.kind === 'servo' && !spec.byCode ? ((v.inst.params.start ?? 0) * Math.PI) / 180 : 0;
           rec.act = {
@@ -278,6 +285,12 @@ export class Sim {
         this.mech.add({ def: d, view: v, rb: g.rb, local: c.sub(new THREE.Vector3(t.x, t.y, t.z)), axisL: n, colliders: this.bodyColliders.get(keyOf(v.inst.uid, d.body)) ?? [], grip: Number(v.inst.params.grip ?? 1) });
       }
     if (this.mech.items.length) this.mech.link(belts);
+
+    // 3c. clocks' escapements, and rubber bands (elastic.ts)
+    this.elastic.mech = this.mech;
+    for (const v of views) if (v.build.escapement) this.elastic.addEscapement(v, v.build.escapement, this.joints);
+    for (const b of bands) if (!this.elastic.addBand(b, (k) => this.byKey.get(k), (k) => this.members.get(k))) this.warn(`a rubber band to a missing part was left out`);
+    if (this.elastic.springs.length || this.elastic.bands.length) console.info(`[elastic] ${this.elastic.springs.length} springs, ${this.elastic.bands.length} rubber bands, ${this.elastic.escapements.length} escapements`);
 
     // brushless motors with propellers (thrusters.ts): their ESC sets them going
     for (const v of views) {
@@ -322,6 +335,8 @@ export class Sim {
 
   /** every member (a part's body) by `${uid}/${body}` */
   members = new Map<string, Member>();
+  /** springs, rubber bands, escapements */
+  elastic!: ElasticSim;
   /** every joint between rigid pieces */
   joints: JointRec[] = [];
   /** which member each collider belongs to (by collider handle) */
@@ -377,12 +392,20 @@ export class Sim {
   private makeJoint(rec: JointRec) {
     const R = this.R;
     const { la, lb, axis } = rec;
-    const data = rec.slide
+    if (rec.broken) return; // (an elastic joint that snapped stays snapped)
+    const data = rec.def.kind === 'ball'
+      ? R.JointData.spherical({ x: la.x, y: la.y, z: la.z }, { x: lb.x, y: lb.y, z: lb.z })
+      : rec.slide
       ? R.JointData.prismatic({ x: la.x, y: la.y, z: la.z }, { x: lb.x, y: lb.y, z: lb.z }, { x: axis.x, y: axis.y, z: axis.z })
       : R.JointData.revolute({ x: la.x, y: la.y, z: la.z }, { x: lb.x, y: lb.y, z: lb.z }, { x: axis.x, y: axis.y, z: axis.z });
     const joint = this.world.createImpulseJoint(data, rec.ga.rb, rec.gb.rb, true) as RAPIER_NS.RevoluteImpulseJoint;
     joint.setContactsEnabled(false);
     rec.joint = joint;
+    // a spring: its motor is the spring (elastic.ts)
+    if (rec.def.spring) {
+      this.elastic.onJoint(rec);
+      return;
+    }
     const a = rec.act;
     if (!a) {
       if (rec.slide) joint.setLimits(-5, 5); // (a slide with no stated travel: a short one)
@@ -500,6 +523,13 @@ export class Sim {
   private applyMotor(a: Actuator) {
     // Force-based motors in real units (g*cm^2/s^2). (Acceleration-based ones ignore the load's
     // inertia: an MG996R sagged 24 deg under 6 % of its torque, 2026-11-14.)
+    if (a.spec.kind === 'free' && a.holding) {
+      // a ratchet's click: it holds against being turned back
+      const hold = (a.spec.holdTorque ?? 50) * KGCM;
+      a.joint.configureMotorVelocity(0, hold / 0.002);
+      a.joint.setMotorMaxForce(hold);
+      return;
+    }
     if (a.spec.kind === 'free') {
       // no motor: an axle or hinge with a little friction (its "torque" is that friction)
       const f = a.spec.maxTorque * KGCM;
@@ -854,6 +884,15 @@ export class Sim {
   step() {
     // servos slew toward their target at their rated speed (no-load); steppers head for theirs
     for (const a of this.actuators) {
+      if (a.spec.kind === 'free' && a.spec.oneWay) {
+        // a ratchet: turning the wrong way, its click catches (it lets go when turned the right way)
+        const back = a.speed * a.spec.oneWay < -0.02;
+        if (back !== !!a.holding) {
+          a.holding = back;
+          this.applyMotor(a);
+        }
+        continue;
+      }
       if (a.spec.kind === 'stepper') {
         const raw = (a.target - a.lastTarget) / STEP;
         a.lastTarget = a.target;
@@ -909,6 +948,7 @@ export class Sim {
       kickTwist(rb, { x: tq.x * STEP, y: tq.y * STEP, z: tq.z * STEP }, p);
     }
     if (this.wireRopes.length) this.pullWires();
+    this.elastic.before();
     if (this.mech.items.length) this.mech.before(STEP);
     for (const t of this.thrusters.values()) stepThruster(t, STEP);
     this.world.step();
@@ -978,6 +1018,7 @@ export class Sim {
   sync() {
     for (const t of this.tracks) placeTrackLinks(t.data, t.act.total);
     for (const t of this.thrusters.values()) drawThruster(t);
+    this.elastic.sync();
     const p = new THREE.Vector3(), q = new THREE.Quaternion();
     for (const g of this.groups) {
       const t = g.rb.translation(), r = g.rb.rotation();

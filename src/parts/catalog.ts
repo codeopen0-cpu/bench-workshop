@@ -5,7 +5,8 @@ import { ELECTRONICS } from './electronics';
 import { POWER } from './power';
 import { boxMesh, cylMesh, group, mesh } from './geo';
 import { servoCaseLook, servoHornLook, servoLeadLook } from './servoLook';
-import type { BodyDef, PartType, Q4 } from './types';
+import type { BodyDef, PartBuild, PartType, Q4, V3 } from './types';
+import { ELASTIC, FROM_BLOCK, flexBuild, longest } from './elastic';
 
 const MATERIALS: Record<string, { label: string; density: number }> = {
   plastic: { label: 'Plastic / PLA (1.24 g/cm3)', density: 1.24 },
@@ -21,23 +22,49 @@ const ROT_Y_TO_Z: Q4 = [Math.SQRT1_2, 0, 0, Math.SQRT1_2]; // +90 deg about X: t
 
 const boxVolume = (w: number, h: number, d: number) => w * h * d;
 
+/** "Bends": rigid (as always), as its own material, or as a springy one (parts/elastic.ts) */
+const bendParam = {
+  key: 'flex', label: 'Bends (elastic)', kind: 'select' as const,
+  options: [
+    { value: 'rigid', label: 'No: rigid' },
+    { value: 'bends', label: 'Yes, as its material' },
+    ...['springSteel', 'petg', 'nylon', 'tpu', 'rubber', 'foam'].map((v) => ({ value: v, label: `Yes, like ${ELASTIC[v].label.toLowerCase()}` })),
+  ],
+};
+const bendingOf = (p: Record<string, any>) => (!p.flex || p.flex === 'rigid' ? null : ELASTIC[p.flex === 'bends' ? FROM_BLOCK[p.material] ?? 'pla' : p.flex] ?? null);
+
+/** a block (or plate) that bends along its longest side */
+function bendyBlock(p: Record<string, any>): PartBuild {
+  const size: V3 = [p.w, p.h, p.d];
+  const ax = longest(size);
+  const n = 6, segs = [1, 1, 1];
+  segs[ax] = n * 4;
+  const geo = new THREE.BoxGeometry(p.w, p.h, p.d, segs[0], segs[1], segs[2]);
+  geo.translate(0, p.h / 2, 0);
+  return flexBuild({
+    geometry: geo, color: p.color, min: [-p.w / 2, 0, -p.d / 2], max: [p.w / 2, p.h, p.d / 2], axis: ax,
+    mass: boxVolume(p.w, p.h, p.d) * MATERIALS[p.material].density, material: bendingOf(p)!, section: { kind: 'box' }, pieces: n,
+  });
+}
+
 // ---------------------------------------------------------------------------------------- structure
 
 const block: PartType = {
   id: 'block',
   name: 'Block',
   category: 'Structure',
-  description: 'A solid block. Glue things onto it, or use it as a body, a base or a weight.',
+  description: 'A solid block. Glue things onto it, or use it as a body, a base or a weight. "Bends" makes it elastic: it bends along its longest side and springs back, as stiff as its material and shape make it (a ruler, a leaf spring, a diving board); bent too far it stays bent, or snaps if brittle.',
   swatch: '#c98a4b',
   params: [
     { key: 'w', label: 'Width', kind: 'number', min: 0.2, max: 200, step: 0.1, unit: 'cm' },
     { key: 'h', label: 'Height', kind: 'number', min: 0.1, max: 200, step: 0.1, unit: 'cm' },
     { key: 'd', label: 'Depth', kind: 'number', min: 0.2, max: 200, step: 0.1, unit: 'cm' },
     { key: 'material', label: 'Material', kind: 'select', options: materialOptions },
+    bendParam,
     { key: 'color', label: 'Colour', kind: 'color' },
   ],
-  defaults: { w: 6, h: 3, d: 4, material: 'wood', color: '#c98a4b' },
-  build: (p) => ({
+  defaults: { w: 6, h: 3, d: 4, material: 'wood', flex: 'rigid', color: '#c98a4b' },
+  build: (p) => bendingOf(p) ? bendyBlock(p) : ({
     bodies: [
       {
         name: 'body',
@@ -55,25 +82,30 @@ const plate: PartType = {
   ...block,
   id: 'plate',
   name: 'Plate',
-  description: 'A flat sheet (a chassis, a deck, a bracket). Same as a block, just thin.',
+  description: 'A flat sheet (a chassis, a deck, a bracket). Same as a block, just thin. "Bends" makes it springy: a thin strip bends easily across its flat side and hardly at all on edge, as a real one does.',
   swatch: '#8fa3b8',
-  defaults: { w: 12, h: 0.3, d: 9, material: 'plastic', color: '#8fa3b8' },
+  defaults: { w: 12, h: 0.3, d: 9, material: 'plastic', flex: 'rigid', color: '#8fa3b8' },
 };
 
 const rod: PartType = {
   id: 'rod',
   name: 'Rod',
   category: 'Structure',
-  description: 'A round rod or post, standing up from where it is placed.',
+  description: 'A round rod or post, standing up from where it is placed. "Bends" makes it elastic: a wire, a whip, a flexible antenna.',
   swatch: '#b0b6c2',
   params: [
     { key: 'r', label: 'Radius', kind: 'number', min: 0.05, max: 50, step: 0.05, unit: 'cm' },
     { key: 'len', label: 'Length', kind: 'number', min: 0.2, max: 300, step: 0.1, unit: 'cm' },
     { key: 'material', label: 'Material', kind: 'select', options: materialOptions },
+    bendParam,
     { key: 'color', label: 'Colour', kind: 'color' },
   ],
-  defaults: { r: 0.4, len: 8, material: 'aluminium', color: '#b0b6c2' },
-  build: (p) => ({
+  defaults: { r: 0.4, len: 8, material: 'aluminium', flex: 'rigid', color: '#b0b6c2' },
+  build: (p) => bendingOf(p) ? flexBuild({
+    geometry: new THREE.CylinderGeometry(p.r, p.r, p.len, 24, 24).translate(0, p.len / 2, 0), color: p.color,
+    min: [-p.r, 0, -p.r], max: [p.r, p.len, p.r], axis: 1, mass: Math.PI * p.r * p.r * p.len * MATERIALS[p.material].density,
+    material: bendingOf(p)!, section: { kind: 'rod', r: p.r }, pieces: 6,
+  }) : ({
     bodies: [
       {
         name: 'body',

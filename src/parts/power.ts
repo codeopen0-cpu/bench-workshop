@@ -13,16 +13,30 @@ export interface Chemistry {
   /** how much less it gives at a bigger current (Peukert): capacity x (ref / amps) ^ (k - 1), never more
    *  than its rating. An alkaline AA gives ~2500 mAh at 25 mA but only ~1200 at 500 mA (Energizer E91). */
   rate?: { ref: number; k: number };
+  /** how much of its charge it loses a day just sitting there (self-discharge) */
+  selfPerDay?: number;
 }
 export const CHEM: Record<string, Chemistry> = {
-  alkaline: { label: 'Alkaline', curve: (s) => 1.0 + 0.58 * Math.pow(s, 0.6), ohms: 0.15, mAh: 2500, rate: { ref: 0.025, k: 1.25 } },
-  nimh: { label: 'NiMH rechargeable', curve: (s) => 1.0 + 0.3 * Math.pow(s, 0.25), ohms: 0.03, mAh: 2000, rate: { ref: 0.4, k: 1.05 } },
-  lithiumAA: { label: 'Lithium (AA)', curve: (s) => 1.45 + 0.3 * Math.pow(s, 0.2), ohms: 0.1, mAh: 3000, rate: { ref: 0.1, k: 1.04 } },
-  liion: { label: 'Li-ion', curve: (s) => 3.0 + 1.2 * Math.pow(s, 0.7), ohms: 0.04, mAh: 3000, rate: { ref: 0.6, k: 1.03 } },
-  lipo: { label: 'LiPo', curve: (s) => 3.0 + 1.2 * Math.pow(s, 0.7), ohms: 0.015, mAh: 1000 },
-  alk9v: { label: '9 V alkaline', curve: (s) => 1.0 + 0.6 * Math.pow(s, 0.6), ohms: 0.28, mAh: 550, rate: { ref: 0.025, k: 1.3 } }, // six small cells
-  coin: { label: 'Lithium coin', curve: (s) => 2.0 + 1.05 * Math.pow(s, 0.35), ohms: 15, mAh: 220, rate: { ref: 0.0002, k: 1.2 } },
+  // (self-discharge: alkaline ~2 % a year, NiMH ~15 % a month (low-self-discharge ones less), lithium
+  //  AA ~0.5 % a year, Li-ion / LiPo ~3 % a month, a coin cell ~1 % a year)
+  alkaline: { label: 'Alkaline', curve: (s) => 1.0 + 0.58 * Math.pow(s, 0.6), ohms: 0.15, mAh: 2500, rate: { ref: 0.025, k: 1.25 }, selfPerDay: 0.02 / 365 },
+  nimh: { label: 'NiMH rechargeable', curve: (s) => 1.0 + 0.3 * Math.pow(s, 0.25), ohms: 0.03, mAh: 2000, rate: { ref: 0.4, k: 1.05 }, selfPerDay: 0.15 / 30 },
+  lithiumAA: { label: 'Lithium (AA)', curve: (s) => 1.45 + 0.3 * Math.pow(s, 0.2), ohms: 0.1, mAh: 3000, rate: { ref: 0.1, k: 1.04 }, selfPerDay: 0.005 / 365 },
+  liion: { label: 'Li-ion', curve: (s) => 3.0 + 1.2 * Math.pow(s, 0.7), ohms: 0.04, mAh: 3000, rate: { ref: 0.6, k: 1.03 }, selfPerDay: 0.03 / 30 },
+  lipo: { label: 'LiPo', curve: (s) => 3.0 + 1.2 * Math.pow(s, 0.7), ohms: 0.015, mAh: 1000, selfPerDay: 0.03 / 30 },
+  alk9v: { label: '9 V alkaline', curve: (s) => 1.0 + 0.6 * Math.pow(s, 0.6), ohms: 0.28, mAh: 550, rate: { ref: 0.025, k: 1.3 }, selfPerDay: 0.03 / 365 }, // six small cells
+  coin: { label: 'Lithium coin', curve: (s) => 2.0 + 1.05 * Math.pow(s, 0.35), ohms: 15, mAh: 220, rate: { ref: 0.0002, k: 1.2 }, selfPerDay: 0.01 / 365 },
 };
+/** which chemistry a battery part is (null: not a battery) */
+export function chemistryOf(type: string, params: Record<string, any>): Chemistry | null {
+  const id = type === 'battery-4aa' ? params.cells ?? 'alkaline' : type === 'battery-9v' ? 'alk9v' : type === 'battery-cr2032' ? 'coin'
+    : type === 'battery-18650' || type === 'power-bank' ? 'liion' : type === 'battery-lipo' ? 'lipo' : null;
+  return id ? CHEM[id] ?? null : null;
+}
+/** a battery's charge (%) after `days` on the shelf */
+export function afterShelf(chem: Chemistry, charge: number, days: number) {
+  return charge * Math.pow(1 - (chem.selfPerDay ?? 0), Math.max(0, days));
+}
 /** what fraction of its rated capacity a cell gives at this current */
 export const rateFactor = (ch: Chemistry, amps: number) => (ch.rate && amps > ch.rate.ref ? Math.pow(ch.rate.ref / amps, ch.rate.k - 1) : 1);
 

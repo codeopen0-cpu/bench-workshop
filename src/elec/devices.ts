@@ -23,6 +23,8 @@ export interface DeviceHooks {
   net?: import('../net/wifi').BenchNetwork;
   /** a part's run-panel controls changed (a board's Bluetooth started, the phone connected): show them again */
   controlsChanged?(): void;
+  /** a part changed its own settings while running (a battery's charge, kept for the next run): save */
+  paramsChanged?(): void;
 }
 
 export const name = (v: PartView) => v.inst.name;

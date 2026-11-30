@@ -1,0 +1,590 @@
+// Elastic things while running (the parts are in parts/elastic.ts):
+//  - springs on joints: a coil spring (slide), a torsion or mainspring (turn: any number of turns,
+//    wound by its controls), a bendy object's pieces (bend and twist). Each is the joint's own motor
+//    holding it toward its rest with the spring's stiffness and some damping (the engine solves that
+//    implicitly, so even stiff steel stays steady). Pushed past what its material takes, it takes a
+//    set (its rest moves) or, brittle, it snaps (the joint goes).
+//  - rubber bands between two points: they only pull, harder the more they stretch, and snap.
+//  - escapements: a clock's escape wheel held and let on half a tooth per swing of its pendulum or
+//    balance, which it pushes on as it goes.
+import type RAPIER_NS from '@dimforge/rapier3d-compat';
+import * as THREE from 'three';
+import { kickAt, kickTwist } from './kicks';
+import { invInertia } from './mechanics';
+import type { EscapementDef, SpringDef } from './parts/types';
+import { KGCM } from './parts/types';
+import type { Group, JointRec, Member } from './sim';
+import type { PartView } from './views';
+
+type R = typeof RAPIER_NS;
+const v3 = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.y, p.z);
+const quat = (r: { x: number; y: number; z: number; w: number }) => new THREE.Quaternion(r.x, r.y, r.z, r.w);
+const TAU = 2 * Math.PI;
+
+export interface SpringState {
+  rec: JointRec;
+  def: SpringDef;
+  kind: 'revolute' | 'prismatic' | 'ball';
+  view: PartView;
+  /** where it rests (rad / cm); it moves when it takes a set */
+  rest: number;
+  /** windable: how far it is wound (rad); a slide spring: where it rests besides `rest` (cm) */
+  wind: number;
+  /** revolute: the angle counted over turns (rad); prismatic: the travel (cm) */
+  total: number;
+  last: number;
+  damping: number;
+  broken: boolean;
+  setTold: boolean;
+  slipTold: boolean;
+  /** the most it was moved from rest (cm, rad; ball: bend stress as a share of breaking) */
+  peak: number;
+  /** ball: stiffness and damping about the world's x, y, z at the start (the joint's frame), and the targets */
+  kAxes?: [number, number, number];
+  cAxes?: [number, number, number];
+  targets?: [number, number, number];
+  /** ball: the axes across (u, v) in the first piece's frame */
+  u?: THREE.Vector3;
+  v?: THREE.Vector3;
+}
+
+export interface BandDef {
+  id: string;
+  a: { uid: string; body: string; at: [number, number, number] };
+  b: { uid: string; body: string; at: [number, number, number] };
+  /** unstretched span between its two ends, cm */
+  rest: number;
+  width: number; // mm
+  thick: number; // mm
+  color?: string;
+}
+interface BandState {
+  def: BandDef;
+  ga: Group;
+  gb: Group;
+  la: THREE.Vector3; // in each side's rigid body frame
+  lb: THREE.Vector3;
+  k: number;
+  broken: boolean;
+  stretch: number;
+  force: number;
+  peak: number;
+}
+
+interface EscState {
+  def: EscapementDef;
+  view: PartView;
+  wheel: JointRec;
+  osc: JointRec;
+  /** its natural swing (rad/s), once known */
+  omegaN?: number;
+  /** the escape wheel's angle, counted on; the way its train turns it; where it and the oscillator
+   *  were when this push began */
+  wheelLast: number;
+  wheelTotal: number;
+  wheelAt: number;
+  thAt: number;
+  zero: number;
+  oscTotal: number;
+  oscLast: number;
+  engaged: boolean;
+  s: number;
+  dir: number;
+  r: number;
+  phi: number;
+  locked: boolean | null;
+  beats: number[];
+  amp: number;
+  ampNow: number;
+  kicked: boolean;
+  told: Set<string>;
+  holdTorque: number;
+}
+
+/** a joint's turn about its axis: side b against side a, rad (-pi..pi) */
+function relAngle(ga: Group, gb: Group, axis: THREE.Vector3) {
+  const rel = quat(ga.rb.rotation()).invert().multiply(quat(gb.rb.rotation()));
+  const s = rel.x * axis.x + rel.y * axis.y + rel.z * axis.z;
+  let a = 2 * Math.atan2(s, rel.w);
+  if (a > Math.PI) a -= TAU;
+  if (a < -Math.PI) a += TAU;
+  return a;
+}
+/** a slide joint's travel: how far b's anchor is from a's along the axis, cm */
+function relSlide(rec: JointRec) {
+  const qa = quat(rec.ga.rb.rotation()), qb = quat(rec.gb.rb.rotation());
+  const pa = rec.la.clone().applyQuaternion(qa).add(v3(rec.ga.rb.translation()));
+  const pb = rec.lb.clone().applyQuaternion(qb).add(v3(rec.gb.rb.translation()));
+  return pb.sub(pa).dot(rec.axis.clone().applyQuaternion(qa));
+}
+/** b's spin against a's about a world direction, rad/s */
+const relSpin = (ga: Group, gb: Group, n: THREE.Vector3) => v3(gb.rb.angvel()).sub(v3(ga.rb.angvel())).dot(n);
+
+/** A rubber band's look: two flat strands from a to b. */
+export function bandMesh(color = '#c8553d') {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color, roughness: 0.8 }));
+  m.castShadow = true;
+  m.userData.band = true;
+  return m;
+}
+export function placeBand(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, widthMm: number, thickMm: number, stretch = 0) {
+  const d = Math.max(1e-3, a.distanceTo(b));
+  m.position.copy(a).add(b).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), b.clone().sub(a).normalize());
+  // (stretched, it gets thinner: rubber keeps its volume)
+  const thin = 1 / Math.sqrt(1 + Math.max(0, stretch));
+  m.scale.set((widthMm / 10) * thin * 2.2, (thickMm / 10) * thin, d);
+}
+/** a rubber band's stiffness (two strands), g/s^2: E of rubber ~1.5 MPa */
+export const bandK = (b: BandDef) => (2 * 1.5e7 * (b.width / 10) * (b.thick / 10)) / Math.max(0.5, b.rest);
+
+export class ElasticSim {
+  springs: SpringState[] = [];
+  bands: BandState[] = [];
+  escapements: EscState[] = [];
+  private byJoint = new Map<JointRec, SpringState>();
+
+  constructor(
+    private R: R,
+    private world: RAPIER_NS.World,
+    private dt: number,
+    private log: (m: string, l?: 'info' | 'warn' | 'bad') => void,
+    private gravity: () => number,
+    /** the simulation's time, s (beats are counted in it, not in real time) */
+    private now: () => number,
+  ) {}
+
+  // ------------------------------------------------------------------------------------ springs
+
+  /** A spring joint was (re)made: set its motor up as its spring. */
+  onJoint(rec: JointRec) {
+    const def = rec.def.spring;
+    if (!def) return;
+    let st = this.byJoint.get(rec);
+    if (!st) {
+      const kind = rec.def.kind === 'ball' ? 'ball' : rec.slide ? 'prismatic' : 'revolute';
+      st = { rec, def, kind, view: rec.view, rest: 0, wind: def.wind ?? 0, total: 0, last: 0, damping: 0, broken: false, setTold: false, slipTold: false, peak: 0 };
+      this.byJoint.set(rec, st);
+      this.springs.push(st);
+    }
+    if (st.broken) {
+      this.world.removeImpulseJoint(rec.joint, true);
+      return;
+    }
+    const zeta = def.zeta ?? 0.02;
+    const R = this.R;
+    if (st.kind === 'ball') {
+      // stiffness about the world's x, y, z (the joint's frame: bodies start world-aligned): the bend
+      // and twist stiffnesses turned into those axes (the diagonal of that tensor)
+      const ax = rec.axis.clone().normalize();
+      const across = new THREE.Vector3(...(def.across ?? [1, 0, 0])).transformDirection(rec.view.root.matrixWorld).normalize();
+      const u = across.clone().sub(ax.clone().multiplyScalar(across.dot(ax))).normalize();
+      const v = ax.clone().cross(u).normalize();
+      st.u = u;
+      st.v = v;
+      const k1 = def.k, k2 = def.k2 ?? def.k, kt = def.kTwist ?? def.k;
+      const K = [0, 0, 0].map((_, i) => {
+        const e = [0, 0, 0];
+        e[i] = 1;
+        const E = new THREE.Vector3(...e);
+        return k1 * u.dot(E) ** 2 + k2 * v.dot(E) ** 2 + kt * ax.dot(E) ** 2;
+      }) as [number, number, number];
+      st.kAxes = K;
+      st.targets ??= [0, 0, 0];
+      st.cAxes = K.map((k, i) => {
+        const e = new THREE.Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0);
+        const inv = invInertia(rec.ga.rb, e) + invInertia(rec.gb.rb, e);
+        return inv > 0 ? 2 * zeta * Math.sqrt(k / inv) : 0;
+      }) as [number, number, number];
+      const raw = (rec.joint as any).rawSet;
+      const h = rec.joint.handle;
+      for (let i = 0; i < 3; i++) {
+        raw.jointConfigureMotorModel(h, 3 + i, R.MotorModel.ForceBased);
+        raw.jointConfigureMotorPosition(h, 3 + i, st.targets[i], K[i], st.cAxes[i]);
+      }
+      return;
+    }
+    const j = rec.joint as RAPIER_NS.RevoluteImpulseJoint;
+    j.configureMotorModel(R.MotorModel.ForceBased);
+    if (st.kind === 'prismatic') {
+      const ma = rec.ga.fixed ? Infinity : rec.ga.rb.mass(), mb = rec.gb.fixed ? Infinity : rec.gb.rb.mass();
+      const m = ma === Infinity ? mb : mb === Infinity ? ma : (ma * mb) / (ma + mb);
+      st.damping = 2 * zeta * Math.sqrt(def.k * (Number.isFinite(m) ? m : 1));
+      j.setLimits(def.min ?? -1e4, def.max ?? 1e4);
+      j.configureMotorPosition(st.rest + st.wind, def.k, st.damping);
+    } else {
+      const n = rec.axis;
+      const inv = invInertia(rec.ga.rb, n) + invInertia(rec.gb.rb, n);
+      st.damping = inv > 0 ? 2 * zeta * Math.sqrt(def.k / inv) : 0;
+      st.last = relAngle(rec.ga, rec.gb, rec.axis);
+    }
+    console.info(`[elastic] ${rec.view.inst.name}: ${def.label ?? rec.def.name} ${st.kind} spring, k ${def.k.toExponential(2)}, damping ${st.damping.toExponential(2)}`);
+  }
+
+  springsOf(uid: string) {
+    return this.springs.filter((s) => s.view.inst.uid === uid);
+  }
+
+  /** Wind a windable spring by `turns` (as its key does; its click holds it). Returns how far it went. */
+  wind(uid: string, turns: number) {
+    const st = this.springsOf(uid).find((s) => s.def.windable && !s.broken);
+    if (!st) return 0;
+    const before = st.wind;
+    const max = st.def.maxWind ?? Infinity;
+    st.wind = Math.min(st.total + max, st.wind + turns * TAU);
+    if (st.wind < st.total) st.wind = Math.max(st.total, st.wind);
+    const done = (st.wind - before) / TAU;
+    if (turns > 0 && done < turns - 1e-3) this.log(`${st.view.inst.name}: fully wound (${((st.wind - st.total) / TAU).toFixed(2)} turns): it won't take more`, 'warn');
+    console.info(`[elastic] ${st.view.inst.name}: wound ${done.toFixed(2)} turns, now ${((st.wind - st.total) / TAU).toFixed(2)} turns up`);
+    return done;
+  }
+  /** Let a mainspring down: its click lets go and it unwinds itself (it stays as it is, relaxed). */
+  letDown(uid: string) {
+    const st = this.springsOf(uid).find((s) => s.def.windable);
+    if (!st) return;
+    st.wind = st.total;
+    console.info(`[elastic] ${st.view.inst.name}: let down`);
+  }
+
+  /** each step, before the engine's: springs' targets; bands' pulls; escapements */
+  before() {
+    for (const st of this.springs) {
+      if (st.broken) continue;
+      const rec = st.rec;
+      if (st.kind === 'revolute') {
+        const a = relAngle(rec.ga, rec.gb, rec.axis);
+        let d = a - st.last;
+        if (d > Math.PI) d -= TAU;
+        if (d < -Math.PI) d += TAU;
+        st.total += d;
+        st.last = a;
+        const disp = st.total - st.rest - st.wind;
+        // (a mainspring wound past what its strip takes slips round in its barrel)
+        if (st.def.windable && st.def.maxWind && Math.abs(disp) > st.def.maxWind * (st.def.brittle ? 1.15 : 1)) {
+          // (a 3D-printed one has no bridle: forced past what it takes, it snaps)
+          if (st.def.brittle) { this.snap(st, `wound ${this.amount(st, Math.abs(disp))}, past what it takes`); continue; }
+          st.wind = st.total - st.rest + Math.sign(-disp) * st.def.maxWind;
+          if (!st.slipTold) {
+            st.slipTold = true;
+            this.log(`${st.view.inst.name}: ${st.def.label ?? 'the spring'} slipped: it is fully wound`, 'warn');
+          }
+        }
+        if (!st.def.windable) this.yieldOrBreak(st, disp);
+        if (st.broken) continue;
+        const now = st.total - st.rest - st.wind;
+        // the motor's target, as far back from here as the spring is out. Rapier takes the shorter way
+        // round to a target (its error wraps at half a turn), so the motor carries at most a quarter
+        // turn of it (and the stiffness, solved with the step: stable however stiff), and the rest of
+        // a spring wound several turns pushes as a plain torque on both sides
+        const held = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, now));
+        (rec.joint as RAPIER_NS.RevoluteImpulseJoint).configureMotorPosition(a - held, st.def.k, st.damping);
+        if (held !== now) {
+          const q = rec.ga.rb.rotation();
+          const n = rec.axis.clone().applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w));
+          const imp = n.multiplyScalar(-st.def.k * (now - held) * this.dt);
+          if (!rec.gb.fixed) rec.gb.rb.applyTorqueImpulse({ x: imp.x, y: imp.y, z: imp.z }, true);
+          if (!rec.ga.fixed) rec.ga.rb.applyTorqueImpulse({ x: -imp.x, y: -imp.y, z: -imp.z }, true);
+        }
+      } else if (st.kind === 'prismatic') {
+        st.total = relSlide(rec);
+        const disp = st.total - st.rest - st.wind;
+        const restBefore = st.rest;
+        this.yieldOrBreak(st, disp);
+        if (!st.broken && st.rest !== restBefore) (rec.joint as RAPIER_NS.PrismaticImpulseJoint).configureMotorPosition(st.rest + st.wind, st.def.k, st.damping);
+      } else this.bendCheck(st);
+    }
+    for (const b of this.bands) this.pullBand(b);
+    for (const e of this.escapements) this.escape(e);
+  }
+
+  private yieldOrBreak(st: SpringState, disp: number) {
+    const def = st.def;
+    st.peak = Math.max(st.peak, Math.abs(disp));
+    if (def.breakAt && Math.abs(disp) > def.breakAt) return this.snap(st, `pushed ${this.amount(st, Math.abs(disp))} from its rest`);
+    if (def.yieldAt && Math.abs(disp) > def.yieldAt) {
+      // it bends for good: it comes back only to where the yield left it
+      st.rest += disp - Math.sign(disp) * def.yieldAt;
+      if (!st.setTold) {
+        st.setTold = true;
+        this.log(`${st.view.inst.name}: ${def.label ?? 'it'} was pushed past what it takes (${this.amount(st, def.yieldAt)}) and took a set: it won't come all the way back`, 'warn');
+      }
+    }
+  }
+  private amount(st: SpringState, x: number) {
+    return st.kind === 'prismatic' ? `${(x * 10).toFixed(1)} mm` : `${((x * 180) / Math.PI).toFixed(0)} deg`;
+  }
+
+  /** a bendy object's piece: how hard it is bent (stress at its surface); a set, or snapping */
+  private bendCheck(st: SpringState) {
+    const b = st.def.bend;
+    if (!b || !st.u || !st.v || !st.targets) return;
+    const rec = st.rec;
+    const rel = quat(rec.ga.rb.rotation()).invert().multiply(quat(rec.gb.rb.rotation()));
+    const im = new THREE.Vector3(rel.x, rel.y, rel.z);
+    const sn = im.length();
+    const ang = 2 * Math.atan2(sn, Math.abs(rel.w)) * Math.sign(rel.w || 1);
+    const rv = sn > 1e-9 ? im.multiplyScalar(ang / sn) : im.multiplyScalar(2); // (its rotation vector, in piece a's frame)
+    const t = new THREE.Vector3(...st.targets);
+    const ex = rv.clone().sub(t); // (bent this far from where it rests)
+    const bu = ex.dot(st.u), bv = ex.dot(st.v);
+    // bending about u bows it along v: stress E * (angle / length) * (half the thickness that way)
+    const stress = Math.max(Math.abs((b.E * bu) / b.s) * b.cv, Math.abs((b.E * bv) / b.s) * b.cu);
+    st.peak = Math.max(st.peak, stress / b.breakStress);
+    if (stress > b.breakStress) return this.snap(st, `bent ${((Math.hypot(bu, bv) * 180) / Math.PI).toFixed(0)} deg at one place`);
+    if (stress > b.yieldStress) {
+      // the part past the yield stays: its rest moves by that share
+      const keep = 1 - b.yieldStress / stress;
+      const shift = st.u.clone().multiplyScalar(bu * keep).add(st.v.clone().multiplyScalar(bv * keep));
+      st.targets = [st.targets[0] + shift.x, st.targets[1] + shift.y, st.targets[2] + shift.z];
+      const raw = (rec.joint as any).rawSet;
+      for (let i = 0; i < 3; i++) raw.jointConfigureMotorPosition(rec.joint.handle, 3 + i, st.targets[i], st.kAxes![i], st.cAxes![i]);
+      if (!st.setTold) {
+        st.setTold = true;
+        this.log(`${st.view.inst.name} was bent past what it takes and stays bent a little (it took a set)`, 'warn');
+      }
+    }
+  }
+
+  private snap(st: SpringState, how: string) {
+    st.broken = true;
+    (st.rec as any).broken = true;
+    this.world.removeImpulseJoint(st.rec.joint, true);
+    this.log(`${st.view.inst.name}: ${st.def.label ?? 'it'} snapped (${how})`, 'bad');
+  }
+
+  /** what a spring holds now: N (slide) or N*m (turn), and its energy in mJ */
+  reading(st: SpringState) {
+    if (st.kind === 'ball') return { force: 0, energy: 0, disp: 0 };
+    const disp = st.total - st.rest - st.wind;
+    const f = -st.def.k * disp; // (g*cm/s^2 or g*cm^2/s^2)
+    const energy = 0.5 * st.def.k * disp * disp; // g*cm^2/s^2 = 1e-7 J
+    return { force: st.kind === 'prismatic' ? f / 1e5 : f / 1e7, energy: energy / 1e4, disp };
+  }
+
+  /** each drawn frame: springs' looks */
+  sync() {
+    for (const st of this.springs) {
+      if (!st.def.look) continue;
+      st.def.look({ travel: st.kind === 'prismatic' ? st.total : st.total - st.rest, wind: st.wind, turned: st.total });
+    }
+  }
+  /** a rubber band's state while running (the app draws it): snapped, how hard it pulls (N) */
+  bandState(id: string) {
+    const b = this.bands.find((x) => x.def.id === id);
+    return b ? { broken: b.broken, force: b.force, peak: b.peak } : null;
+  }
+
+  // ------------------------------------------------------------------------------------ rubber bands
+
+  addBand(def: BandDef, groupOf: (key: string) => Group | undefined, member: (key: string) => Member | undefined) {
+    const ka = `${def.a.uid}/${def.a.body}`, kb = `${def.b.uid}/${def.b.body}`;
+    const ga = groupOf(ka), gb = groupOf(kb), ma = member(ka), mb = member(kb);
+    if (!ga || !gb || !ma || !mb) return false;
+    const la = new THREE.Vector3(...def.a.at).applyQuaternion(ma.offRot).add(ma.offPos);
+    const lb = new THREE.Vector3(...def.b.at).applyQuaternion(mb.offRot).add(mb.offPos);
+    this.bands.push({ def, ga, gb, la, lb, k: bandK(def), broken: false, stretch: 0, force: 0, peak: 0 });
+    console.info(`[elastic] rubber band ${def.id}: ${def.rest.toFixed(1)} cm unstretched, ${(bandK(def) / 1e5).toFixed(2)} N/cm`);
+    return true;
+  }
+  /** a rubber band that is tight pulls its two ends together (it never pushes) */
+  private pullBand(b: BandState) {
+    if (b.broken || b.ga === b.gb) return;
+    const qa = quat(b.ga.rb.rotation()), qb = quat(b.gb.rb.rotation());
+    const ra = b.la.clone().applyQuaternion(qa), rb = b.lb.clone().applyQuaternion(qb);
+    const pa = ra.clone().add(v3(b.ga.rb.translation())), pb = rb.clone().add(v3(b.gb.rb.translation()));
+    const d = pa.distanceTo(pb);
+    b.stretch = d - b.def.rest;
+    if (b.stretch <= 0) { b.force = 0; return; }
+    const strain = b.stretch / b.def.rest;
+    if (strain > 7) {
+      b.broken = true;
+      this.log(`rubber band ${b.def.id} snapped: stretched to ${(strain + 1).toFixed(1)}x its length`, 'bad');
+      return;
+    }
+    const dir = pb.clone().sub(pa).divideScalar(d);
+    const va = v3(b.ga.rb.linvel()).add(v3(b.ga.rb.angvel()).cross(ra));
+    const vb = v3(b.gb.rb.linvel()).add(v3(b.gb.rb.angvel()).cross(rb));
+    const opening = vb.sub(va).dot(dir);
+    const ma = b.ga.fixed ? Infinity : b.ga.rb.mass(), mb = b.gb.fixed ? Infinity : b.gb.rb.mass();
+    const m = ma === Infinity ? mb : mb === Infinity ? ma : (ma * mb) / (ma + mb);
+    // (rubber stiffens as it nears its limit; and the step can only take so stiff a pull on light
+    //  ends: past that it is held to what stays steady)
+    const k = Math.min(b.k * (1 + 0.04 * strain * strain), m * 150 * 150);
+    const c = 2 * 0.15 * Math.sqrt(k * m);
+    const f = Math.max(0, k * b.stretch + c * opening);
+    b.force = f / 1e5;
+    b.peak = Math.max(b.peak, b.force);
+    const imp = dir.multiplyScalar(f * this.dt);
+    if (!b.ga.fixed) kickAt(b.ga.rb, { x: imp.x, y: imp.y, z: imp.z }, { x: pa.x, y: pa.y, z: pa.z });
+    if (!b.gb.fixed) kickAt(b.gb.rb, { x: -imp.x, y: -imp.y, z: -imp.z }, { x: pb.x, y: pb.y, z: pb.z });
+  }
+
+  // ------------------------------------------------------------------------------------ escapements
+
+  addEscapement(view: PartView, def: EscapementDef, joints: JointRec[]) {
+    const wheel = joints.find((j) => j.view === view && j.def.b === def.wheel);
+    const osc = joints.find((j) => j.view === view && j.def.b === def.osc);
+    if (!wheel || !osc) return;
+    const phi = (def.impulseDeg * Math.PI) / 180;
+    const e: EscState = {
+      def, view, wheel, osc, zero: 0, oscTotal: 0, oscLast: relAngle(osc.ga, osc.gb, osc.axis), engaged: false, s: 1, dir: 0,
+      wheelLast: relAngle(wheel.ga, wheel.gb, wheel.axis), wheelTotal: 0, wheelAt: 0, thAt: 0,
+      r: (2 * phi) / (Math.PI / def.teeth), phi, locked: null, beats: [], amp: 0, ampNow: 0, kicked: false, told: new Set(), holdTorque: 200 * KGCM,
+    };
+    if (def.kind === 'pendulum') {
+      // the middle: where the bob hangs straight down (whichever way the part was put)
+      const n = osc.axis.clone().normalize();
+      const pivot = osc.la.clone().add(v3(osc.ga.rb.translation()));
+      const rod = v3(osc.gb.rb.worldCom()).sub(pivot);
+      const down = new THREE.Vector3(0, -1, 0);
+      const rp = rod.clone().sub(n.clone().multiplyScalar(rod.dot(n)));
+      const dp = down.clone().sub(n.clone().multiplyScalar(down.dot(n)));
+      if (dp.length() < 0.3) this.log(`${view.inst.name}: its pendulum can't hang (it lies flat): put the escapement on an upright face`, 'warn');
+      else if (rp.length() > 1e-6) {
+        // (the angle to turn the rod by, about the axis, to point it down)
+        e.zero = Math.atan2(rp.clone().cross(dp).dot(n), rp.dot(dp));
+        e.oscTotal = 0;
+        if (Math.abs(e.zero) > 0.05) console.info(`[escapement] ${view.inst.name}: its pendulum hangs ${((e.zero * 180) / Math.PI).toFixed(0)} deg from where it was put`);
+      }
+    }
+    // (the escape wheel's joint: its motor holds it, or lets it go)
+    (wheel.joint as RAPIER_NS.RevoluteImpulseJoint).configureMotorModel(this.R.MotorModel.ForceBased);
+    this.escapements.push(e);
+    console.info(`[escapement] ${view.inst.name}: ${def.kind}, ${def.teeth} teeth, push +-${def.impulseDeg} deg, lever ${e.r.toFixed(2)}`);
+  }
+
+  /** the gears (mechanics.ts): a locked escape wheel holds its train back through them */
+  mech: { held: Set<number>; effInv(rb: RAPIER_NS.RigidBody, n: THREE.Vector3): number; settle(): void } | null = null;
+
+  private lock(e: EscState, on: boolean) {
+    if (e.locked === on) return;
+    e.locked = on;
+    const h = e.wheel.gb.rb.handle;
+    if (on) this.mech?.held.add(h);
+    else this.mech?.held.delete(h);
+    const j = e.wheel.joint as RAPIER_NS.RevoluteImpulseJoint;
+    if (on) {
+      j.configureMotorVelocity(0, e.holdTorque / 0.002);
+      j.setMotorMaxForce(e.holdTorque);
+    } else {
+      j.configureMotorVelocity(0, 0);
+      j.setMotorMaxForce(0);
+    }
+  }
+
+  private escape(e: EscState) {
+    const f = e.osc.ga, o = e.osc.gb, w = e.wheel.gb;
+    const n = e.osc.axis.clone().applyQuaternion(quat(f.rb.rotation())).normalize();
+    // the oscillator's angle from its middle, counted on past half a turn
+    const a = relAngle(f, o, e.osc.axis);
+    let d = a - e.oscLast;
+    if (d > Math.PI) d -= TAU;
+    if (d < -Math.PI) d += TAU;
+    e.oscTotal += d;
+    e.oscLast = a;
+    const th = e.oscTotal - e.zero;
+    // (the escape wheel's angle too, counted on)
+    const aw = relAngle(e.wheel.ga, w, e.wheel.axis);
+    let dw = aw - e.wheelLast;
+    if (dw > Math.PI) dw -= TAU;
+    if (dw < -Math.PI) dw += TAU;
+    e.wheelTotal += dw;
+    e.wheelLast = aw;
+    const wo = relSpin(f, o, n);
+    // the oscillator turns about its pivot, not its own middle: a pendulum's inertia there is its
+    // bob's m d^2 as well, and a push on it is a push at the bob (a twist at its middle would just be
+    // undone by the pivot)
+    const pivot = e.osc.la.clone().applyQuaternion(quat(f.rb.rotation())).add(v3(f.rb.translation()));
+    const rc = v3(o.rb.worldCom()).sub(pivot);
+    rc.sub(n.clone().multiplyScalar(rc.dot(n)));
+    const d2 = rc.lengthSq();
+    const own = invInertia(o.rb, n);
+    const io = own > 0 ? 1 / (1 / own + o.rb.mass() * d2) : 0;
+    const swingBy = (A: number) => {
+      if (!o.rb.isDynamic() || !A) return;
+      if (d2 < 1e-6) return kickTwist(o.rb, { x: n.x * A, y: n.y * A, z: n.z * A });
+      const F = n.clone().cross(rc).multiplyScalar(A / d2); // (rc x F = A n)
+      const c = o.rb.worldCom();
+      kickAt(o.rb, { x: F.x, y: F.y, z: F.z }, { x: c.x, y: c.y, z: c.z });
+    };
+    // its first nudge: as if swung by hand to `startDeg` and let go at the middle
+    if (!e.kicked) {
+      e.kicked = true;
+      const A = (e.def.startDeg * Math.PI) / 180;
+      let omegaN = 0;
+      if (e.def.kind === 'pendulum') {
+        const L = Math.max(0.5, v3(o.rb.worldCom()).sub(e.osc.la.clone().add(v3(f.rb.translation()))).length());
+        omegaN = Math.sqrt(this.gravity() / L);
+      } else {
+        const sp = this.byJoint.get(e.osc);
+        if (sp && io > 0) omegaN = Math.sqrt(sp.def.k * io);
+      }
+      e.omegaN = omegaN;
+      if (io > 0 && omegaN > 0 && A > 0) {
+        swingBy((A * omegaN) / io);
+        console.info(`[escapement] ${e.view.inst.name}: set swinging to ${e.def.startDeg} deg (natural ${(TAU / omegaN).toFixed(2)} s a swing)`);
+      }
+    }
+    // a pendulum's air drag and its suspension's losses (a balance's are in its hairspring): Q about
+    // 125, a plain clock's; without them the escapement's pushes would swing it ever higher
+    if (e.def.kind === 'pendulum' && e.omegaN && io > 0) swingBy((-2 * 0.004 * e.omegaN * wo * this.dt) / io);
+    e.ampNow = Math.max(e.ampNow, Math.abs(th));
+    if (Math.abs(th) >= e.phi) {
+      e.engaged = false;
+      this.lock(e, true);
+      return;
+    }
+    if (!e.engaged) {
+      // a beat: a pallet meets a tooth; it pushes the way the oscillator is going
+      e.engaged = true;
+      e.s = Math.sign(wo) || 1;
+      e.thAt = th;
+      e.wheelAt = e.wheelTotal;
+      e.beats.push(this.now());
+      if (e.beats.length > 12) e.beats.shift();
+      e.amp = e.ampNow;
+      e.ampNow = 0;
+      this.lock(e, false);
+    }
+    // the tooth on the pallet: the wheel can't run ahead of the oscillator (it pushes it instead),
+    // whichever way the train turns it. (The train in step first: the wheel's speed as the gears
+    // share it; and the wheel with the whole train it drives: a heavy barrel behind it takes as
+    // much holding back, and gives the pendulum as much of a push.)
+    this.mech?.settle();
+    const wws = relSpin(f, w, n);
+    if (Math.abs(wws) > 1e-3) e.dir = Math.sign(wws);
+    const dir = e.dir || 1;
+    const fw = dir * wws, pace = (e.s * wo) / e.r;
+    const iw = this.mech ? this.mech.effInv(w.rb, n) : invInertia(w.rb, n);
+    if (iw <= 0) return;
+    const kickWheel = (t: number) => {
+      if (w.rb.isDynamic()) kickTwist(w.rb, { x: n.x * t, y: n.y * t, z: n.z * t });
+      if (f.rb.isDynamic()) kickTwist(f.rb, { x: -n.x * t, y: -n.y * t, z: -n.z * t });
+    };
+    let fwAfter = fw;
+    if (fw > pace) {
+      const P = (fw - pace) / (iw + io / (e.r * e.r));
+      kickWheel(-dir * P);
+      swingBy((e.s * P) / e.r);
+      fwAfter = fw - P * iw;
+    }
+    // the train also gains speed within each step (its spring pushes it on): what it has run ahead
+    // of the swing so far (half a tooth over the whole push) is taken off it, not passed on: as a
+    // real tooth drops onto the next pallet, that bit is lost
+    const allowed = Math.max(0, (e.s * (th - e.thAt)) / e.r);
+    const ahead = dir * (e.wheelTotal - e.wheelAt) - allowed;
+    if (ahead > 0 && fwAfter > 0) kickWheel((-dir * Math.min(fwAfter, (0.5 * ahead) / this.dt)) / iw);
+    this.mech?.settle(); // (the train slows with its wheel)
+  }
+
+  /** an escapement's beats per minute (simulated time; 0 when it has stopped) and swing, degrees */
+  escReading(uid: string) {
+    const e = this.escapements.find((x) => x.view.inst.uid === uid);
+    if (!e) return null;
+    const now = this.now();
+    const b = e.beats;
+    const recent = b.length >= 3 && now - b[b.length - 1] < 3 * ((b[b.length - 1] - b[0]) / (b.length - 1));
+    const bpm = recent ? (60 * (b.length - 1)) / (b[b.length - 1] - b[0]) : 0;
+    return { bpm, swing: (e.amp * 180) / Math.PI, beats: b.length };
+  }
+}

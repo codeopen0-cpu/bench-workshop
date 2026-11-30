@@ -4,6 +4,7 @@
 // to its current limit, then lowers it (constant current). A power bank cuts out when overloaded.
 import { CHEM, rateFactor } from '../parts/power';
 import type { PartView } from '../views';
+import type { Project } from '../project';
 import type { Circuit, Device } from './circuit';
 import { name, type DeviceHooks, type DeviceMaker } from './devices';
 
@@ -19,10 +20,13 @@ const hm = (h: number) => (h > 99 ? '99+ h' : h >= 1 ? `${Math.floor(h)} h ${Mat
 
 interface Spec { chem: string; cells: number; mAh: number; maxA?: number; cutoff?: boolean; regulated?: number }
 
-function batteryDevice(v: PartView, spec: Spec, hooks?: DeviceHooks): Device {
+function batteryDevice(v: PartView, spec: Spec, hooks?: DeviceHooks, project?: Project): Device {
   const uid = v.inst.uid;
   const ch = CHEM[spec.chem] ?? CHEM.alkaline;
   let soc = Math.max(0, Math.min(1, Number(v.inst.params.charge ?? 100) / 100));
+  const socAtStart = soc;
+  // (the project's battery time: 60 = it drains an hour's worth each minute, to watch it run down)
+  const speed = Math.max(1, Number(project?.batteryTime ?? 1));
   let amps = 0, volts = 0, off = false;
   // (over the run: the current its cells gave, and for how long: what it averages, so how long a full
   // charge lasts doing this; a regulated pack's 5 V out comes from its cells at their voltage)
@@ -49,7 +53,7 @@ function batteryDevice(v: PartView, spec: Spec, hooks?: DeviceHooks): Device {
       // (a regulated pack's 5 V out comes from its cells at their voltage: more current inside)
       const inside = cellAmps(amps);
       // (a big current gets less out of it: it drains its charge faster than the current alone says)
-      soc -= (inside * dt) / 3600 / ((spec.mAh / 1000) * rateFactor(ch, inside));
+      soc -= (inside * dt * speed) / 3600 / ((spec.mAh / 1000) * rateFactor(ch, inside));
       cellAs += inside * dt;
       outAs += amps * dt;
       secs += dt;
@@ -79,9 +83,17 @@ function batteryDevice(v: PartView, spec: Spec, hooks?: DeviceHooks): Device {
       ];
     },
     dispose() {
+      // what it used is gone: the next run starts where this one left it (set its charge to 100 for
+      // fresh ones; a recharged pack the same)
+      const now = Math.max(0, Math.round(soc * 1000) / 10);
+      if (hooks && Math.abs(now - socAtStart * 100) >= 0.05) {
+        v.inst.params.charge = now;
+        hooks.paramsChanged?.();
+        console.info(`[battery] ${name(v)}: ${(socAtStart * 100).toFixed(1)} % -> ${now.toFixed(1)} % (kept for the next run)`);
+      }
       const l = life();
       if (!l || !hooks) return;
-      hooks.log(`${name(v)}: the parts averaged ${(l.avgOut * 1000).toFixed(0)} mA over ${secs.toFixed(0)} s (peak ${peak.toFixed(2)} A). Doing that, a full charge lasts about ${hm(l.hours)}${l.mAh < spec.mAh * 0.95 ? ` (at that current it gives about ${l.mAh} of its ${spec.mAh} mAh)` : ''}.`);
+      hooks.log(`${name(v)}: the parts averaged ${(l.avgOut * 1000).toFixed(0)} mA over ${secs.toFixed(0)} s (peak ${peak.toFixed(2)} A). Doing that, a full charge lasts about ${hm(l.hours)}${l.mAh < spec.mAh * 0.95 ? ` (at that current it gives about ${l.mAh} of its ${spec.mAh} mAh)` : ''}. It has ${now.toFixed(1)} % left${speed > 1 ? ` (battery time ${speed}x)` : ''}.`);
     },
     controls: () => [{ label: 'Charge (%)', min: 0, max: 100, step: 1, get: () => Math.round(soc * 100), set: (x) => { soc = x / 100; off = false; } }],
     power: () => ({ volts, amps, maxA: spec.maxA, open: off || soc <= 0 ? 0 : spec.regulated ?? spec.cells * ch.curve(Math.max(0, soc)) }),
@@ -119,11 +131,11 @@ function benchSupplyDevice(v: PartView): Device {
 }
 
 export const POWER_DEVICES: Record<string, DeviceMaker> = {
-  'battery-4aa': (v, h) => batteryDevice(v, { chem: v.inst.params.cells ?? 'alkaline', cells: Number(v.inst.params.count ?? 4) || 4, mAh: CHEM[v.inst.params.cells ?? 'alkaline']?.mAh ?? 2500, maxA: 3 }, h),
-  'battery-9v': (v, h) => batteryDevice(v, { chem: 'alk9v', cells: 6, mAh: 550, maxA: 0.5 }, h),
-  'battery-cr2032': (v, h) => batteryDevice(v, { chem: 'coin', cells: 1, mAh: 220, maxA: 0.015 }, h),
-  'battery-18650': (v, h) => batteryDevice(v, { chem: 'liion', cells: Number(v.inst.params.count ?? 1) || 1, mAh: 3000, maxA: 10 }, h),
-  'battery-lipo': (v, h) => batteryDevice(v, { chem: 'lipo', cells: Number(v.inst.params.cells ?? 2) || 2, mAh: Number(v.inst.params.mAh ?? 1500) || 1500, maxA: (Number(v.inst.params.mAh ?? 1500) / 1000) * 25 }, h),
-  'power-bank': (v, h) => batteryDevice(v, { chem: 'liion', cells: 1, mAh: 10000, maxA: 2.1, cutoff: true, regulated: 5.1 }, h),
+  'battery-4aa': (v, h, pj) => batteryDevice(v, { chem: v.inst.params.cells ?? 'alkaline', cells: Number(v.inst.params.count ?? 4) || 4, mAh: CHEM[v.inst.params.cells ?? 'alkaline']?.mAh ?? 2500, maxA: 3 }, h, pj),
+  'battery-9v': (v, h, pj) => batteryDevice(v, { chem: 'alk9v', cells: 6, mAh: 550, maxA: 0.5 }, h, pj),
+  'battery-cr2032': (v, h, pj) => batteryDevice(v, { chem: 'coin', cells: 1, mAh: 220, maxA: 0.015 }, h, pj),
+  'battery-18650': (v, h, pj) => batteryDevice(v, { chem: 'liion', cells: Number(v.inst.params.count ?? 1) || 1, mAh: 3000, maxA: 10 }, h, pj),
+  'battery-lipo': (v, h, pj) => batteryDevice(v, { chem: 'lipo', cells: Number(v.inst.params.cells ?? 2) || 2, mAh: Number(v.inst.params.mAh ?? 1500) || 1500, maxA: (Number(v.inst.params.mAh ?? 1500) / 1000) * 25 }, h, pj),
+  'power-bank': (v, h, pj) => batteryDevice(v, { chem: 'liion', cells: 1, mAh: 10000, maxA: 2.1, cutoff: true, regulated: 5.1 }, h, pj),
   'bench-supply': (v) => benchSupplyDevice(v),
 };

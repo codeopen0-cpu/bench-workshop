@@ -6,6 +6,7 @@ import { PART_BY_ID, registerParts, unregisterParts } from '../parts/catalog';
 import type { Project } from '../project';
 import { checkLibrary, libPartId, libPartType, type Library } from './format';
 import { libraryDevice } from './runtime';
+import { modelSpringDevice } from '../elec/elastic';
 import { checkLibrarySafety, safetyReport } from '../../registry/tools/safety.mjs';
 
 /** The safety check of a library file (see registry/tools/safety.mjs): blocked = never installed. */
@@ -128,7 +129,8 @@ function addToApp(lib: Library) {
   registerParts(types);
   for (const p of lib.parts) {
     const id = libPartId(lib, p);
-    DEVICE_MAKERS[id] = (v, hooks) => libraryDevice(v, lib, p, hooks);
+    // (an imported model set to be a spring gets the spring's panel: Wind buttons, its force)
+    DEVICE_MAKERS[id] = (v, hooks) => (v.inst.params.elastic && v.inst.params.elastic !== 'rigid' ? modelSpringDevice(v) : null) ?? libraryDevice(v, lib, p, hooks);
   }
   installed.set(lib.id, lib);
 }

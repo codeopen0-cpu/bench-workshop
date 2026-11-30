@@ -8,7 +8,7 @@
 // inside the engine's step act on each alone (a 1:3 gear train stays exactly 1:3 over minutes).
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
-import { kickAt, kickTwist } from './kicks';
+import { kickAt, kickTwist, kicks } from './kicks';
 import type { MechDef } from './parts/types';
 import type { PartView } from './views';
 
@@ -46,7 +46,7 @@ const tmpQ = new THREE.Quaternion();
 const v3 = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.y, p.z);
 
 /** n . I^-1 . n for a body's inertia, in world terms (0 for a body that can't turn). */
-function invInertia(rb: RB, n: THREE.Vector3) {
+export function invInertia(rb: RB, n: THREE.Vector3) {
   if (!rb.isDynamic()) return 0;
   const r = rb.rotation(), f = rb.principalInertiaLocalFrame(), pi = rb.principalInertia();
   tmpQ.set(r.x, r.y, r.z, r.w).multiply(new THREE.Quaternion(f.x, f.y, f.z, f.w)).invert();
@@ -181,13 +181,45 @@ export class Mechanics {
   private matchSpeeds(c: Coupling) {
     for (let it = 0; it < 2; it++) {
       const t = this.terms(c);
-      const k = t.ra * t.ra * invInertia(c.a.rb, t.pa.n) + t.rb * t.rb * invInertia(c.b.rb, t.nb);
+      const ka = this.inv(c.a.rb, t.pa.n), kb = this.inv(c.b.rb, t.nb);
+      const k = t.ra * t.ra * ka + t.rb * t.rb * kb;
       if (k <= 0) return;
       const lambda = -t.cdot / k;
       const ia = t.pa.n.clone().multiplyScalar(lambda * t.ra), ib = t.nb.clone().multiplyScalar(lambda * t.s * t.rb);
-      if (c.a.rb.isDynamic()) kickTwist(c.a.rb, { x: ia.x, y: ia.y, z: ia.z }, this.pose(c.a).c);
-      if (c.b.rb.isDynamic()) kickTwist(c.b.rb, { x: ib.x, y: ib.y, z: ib.z }, this.pose(c.b).c);
+      if (ka > 0) kickTwist(c.a.rb, { x: ia.x, y: ia.y, z: ia.z }, this.pose(c.a).c);
+      if (kb > 0) kickTwist(c.b.rb, { x: ib.x, y: ib.y, z: ib.z }, this.pose(c.b).c);
     }
+  }
+  /** Speeds back to the ratio on every meshing pair now (after something outside the gears changed
+   *  one: the escapement holding its wheel to the pendulum's pace). */
+  settle() {
+    for (let pass = 0; pass < 2; pass++) for (const c of this.couplings) if (c.on) this.matchSpeeds(c);
+  }
+  /** How much a twist about `n` changes this body's spin, counting the gears it drives (they turn
+   *  with it): tried out on the speeds, then put back. */
+  effInv(rb: RB, n: THREE.Vector3) {
+    const own = invInertia(rb, n);
+    if (own <= 0 || !this.couplings.some((c) => c.on && (c.a.rb === rb || c.b.rb === rb))) return own;
+    const rbs = new Set<RB>([rb]);
+    for (const c of this.couplings) if (c.on) { rbs.add(c.a.rb); rbs.add(c.b.rb); }
+    const saved = [...rbs].map((b) => ({ b, w: b.angvel() }));
+    const was = kicks.on;
+    kicks.on = false;
+    this.settle(); // (in step first: the probe is only the change it makes)
+    const w0 = v3(rb.angvel()).dot(n);
+    const j = 1 / own; // (alone it would spin 1 rad/s faster)
+    rb.applyTorqueImpulse({ x: n.x * j, y: n.y * j, z: n.z * j }, true);
+    this.settle();
+    const dw = v3(rb.angvel()).dot(n) - w0;
+    for (const s of saved) s.b.setAngvel(s.w, true);
+    kicks.on = was;
+    return Math.max(0, dw / j);
+  }
+  /** wheels held still by something outside the gears (a clock's escape wheel, locked): the mesh
+   *  treats them as immovable, so the rest of the train is held back instead of turning them */
+  held = new Set<number>();
+  private inv(rb: RB, n: THREE.Vector3) {
+    return this.held.has(rb.handle) ? 0 : invInertia(rb, n);
   }
   /** rA * thetaA + s * rB * thetaB: the surface distance the pair has turned through (constant when
    *  they turn exactly together) */
@@ -236,7 +268,7 @@ export class Mechanics {
       const pa = this.pose(c.a), pb = this.pose(c.b);
       const flip = pa.n.dot(pb.n) < 0 ? -1 : 1;
       const s = (c.kind === 'gear' ? 1 : -1) * flip;
-      const ia = invInertia(c.a.rb, pa.n), ib = invInertia(c.b.rb, pb.n);
+      const ia = this.inv(c.a.rb, pa.n), ib = this.inv(c.b.rb, pb.n);
       const ra = c.a.def.radius, rb = c.b.def.radius;
       const k = ra * ra * ia + rb * rb * ib;
       if (k <= 0) continue;

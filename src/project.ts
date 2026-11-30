@@ -54,6 +54,23 @@ export interface Project {
   glue?: string;
   /** belts between pulleys (part uids): they turn together, the same way, by their sizes */
   belts?: Belt[];
+  /** rubber bands between two points on parts (elastic.ts): they pull, and snap past 8x their length */
+  bands?: Band[];
+  /** batteries drain this many times faster than real time (default 1): 60 = an hour a minute */
+  batteryTime?: number;
+  /** when it was last changed (ISO): batteries lose charge on the shelf from then till it's opened */
+  savedAt?: string;
+}
+export interface Band {
+  id: string;
+  /** each end: a point on a part's body, in that body's frame (cm) */
+  a: { uid: string; body: string; at: V3 };
+  b: { uid: string; body: string; at: V3 };
+  /** unstretched, end to end, cm */
+  rest: number;
+  width: number; // mm
+  thick: number; // mm
+  color?: string;
 }
 export interface Belt {
   id: string;
@@ -127,7 +144,13 @@ export function validate(data: any): { project: Project | null; problems: string
       room: typeof data.room === 'number' && data.room >= 0 && data.room <= 1 ? data.room : undefined,
       gravity: typeof data.gravity === 'number' && data.gravity >= 0 && data.gravity <= 3 ? data.gravity : undefined,
       glue: typeof data.glue === 'string' && ['hot', 'super', 'strong', 'none'].includes(data.glue) ? data.glue : undefined,
-      belts: Array.isArray(data.belts) ? data.belts.filter((b: any) => b && uids.has(b.a) && uids.has(b.b) && b.a !== b.b).map((b: any) => ({ id: String(b.id || newUid()), a: String(b.a), b: String(b.b), color: typeof b.color === 'string' ? b.color : undefined })) : undefined },
+      batteryTime: typeof data.batteryTime === 'number' && data.batteryTime >= 1 && data.batteryTime <= 86400 ? data.batteryTime : undefined,
+      savedAt: typeof data.savedAt === 'string' && !Number.isNaN(Date.parse(data.savedAt)) ? data.savedAt : undefined,
+      belts: Array.isArray(data.belts) ? data.belts.filter((b: any) => b && uids.has(b.a) && uids.has(b.b) && b.a !== b.b).map((b: any) => ({ id: String(b.id || newUid()), a: String(b.a), b: String(b.b), color: typeof b.color === 'string' ? b.color : undefined })) : undefined,
+      bands: Array.isArray(data.bands) ? data.bands.filter((b: any) => b?.a && b?.b && uids.has(b.a.uid) && uids.has(b.b.uid) && Number(b.rest) > 0).map((b: any): Band => {
+        const end = (e: any) => ({ uid: String(e.uid), body: String(e.body ?? 'body'), at: (Array.isArray(e.at) && e.at.length === 3 ? e.at.map(Number) : [0, 0, 0]) as V3 });
+        return { id: String(b.id || newUid()), a: end(b.a), b: end(b.b), rest: Number(b.rest), width: Math.max(0.3, Math.min(20, Number(b.width) || 1.5)), thick: Math.max(0.2, Math.min(10, Number(b.thick) || 0.8)), color: typeof b.color === 'string' ? b.color : undefined };
+      }) : undefined },
     problems,
   };
 }

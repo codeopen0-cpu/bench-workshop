@@ -135,7 +135,7 @@ export async function solidShape(prep: Prepared, fit: Fit): Promise<{ hulls: Hul
 }
 
 /** A convex piece from points: only its corners kept (rounded to 0.01 mm), and its volume. */
-function hullOf(points: ArrayLike<number>): Hull | null {
+export function hullOf(points: ArrayLike<number>): Hull | null {
   const vs: THREE.Vector3[] = [];
   for (let i = 0; i + 2 < points.length; i += 3) vs.push(new THREE.Vector3(points[i], points[i + 1], points[i + 2]));
   if (vs.length < 4) return null;

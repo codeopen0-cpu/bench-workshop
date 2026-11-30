@@ -1,6 +1,6 @@
 {
  "seconds": 8,
- "saved": "2026-11-23T01:31:27.612Z",
+ "saved": "2026-11-30T17:00:48.735Z",
  "results": [
   {
    "id": "app/Bluetooth face (UNO R4)",
@@ -264,6 +264,103 @@
    },
    "simSeconds": 7.999999999999866,
    "wallMs": 6366
+  },
+  {
+   "id": "app/Spring clock",
+   "name": "Spring clock",
+   "opened": true,
+   "problems": [],
+   "warnings": [],
+   "errors": [],
+   "serial": {},
+   "lastLine": {},
+   "pieces": {
+    "Escapement (wheel)": {
+     "moved": 0,
+     "maxAway": 0,
+     "up": 0.66,
+     "fell": false,
+     "turns": true
+    },
+    "Escapement (osc)": {
+     "moved": 0,
+     "maxAway": 0,
+     "up": 1,
+     "fell": false,
+     "turns": true
+    },
+    "Mainspring (barrel)": {
+     "moved": 0,
+     "maxAway": 0,
+     "up": 0.49,
+     "fell": false,
+     "turns": true
+    }
+   },
+   "simSeconds": 7.999999999999866,
+   "wallMs": 6796
+  },
+  {
+   "id": "app/Springs, bands and bendy things",
+   "name": "Springs, bands and bendy things",
+   "opened": true,
+   "problems": [],
+   "warnings": [],
+   "errors": [],
+   "serial": {},
+   "lastLine": {},
+   "pieces": {
+    "Bungee weight": {
+     "moved": 0.8,
+     "maxAway": 0.9,
+     "up": 1,
+     "fell": false
+    },
+    "Coil spring (top)": {
+     "moved": 0,
+     "maxAway": 0,
+     "up": 1,
+     "fell": false,
+     "turns": true
+    },
+    "Steel ruler (flex1)": {
+     "moved": 0.2,
+     "maxAway": 0.5,
+     "up": 1,
+     "fell": false,
+     "turns": true
+    },
+    "Steel ruler (flex2)": {
+     "moved": 1,
+     "maxAway": 2.1,
+     "up": 0.99,
+     "fell": false,
+     "turns": true
+    },
+    "Steel ruler (flex3)": {
+     "moved": 2,
+     "maxAway": 4.4,
+     "up": 0.98,
+     "fell": false,
+     "turns": true
+    },
+    "Steel ruler (flex4)": {
+     "moved": 3.3,
+     "maxAway": 7.3,
+     "up": 0.98,
+     "fell": false,
+     "turns": true
+    },
+    "Steel ruler (flex5)": {
+     "moved": 5.1,
+     "maxAway": 11.2,
+     "up": 0.98,
+     "fell": false,
+     "turns": true
+    }
+   },
+   "simSeconds": 7.999999999999866,
+   "wallMs": 6395
   },
   {
    "id": "app/Two-wheel rover",

@@ -9,6 +9,7 @@ import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.j
 import { boxMesh, cylMesh, group, headerRow, mesh } from '../parts/geo';
 import type { BodyDef, JointDef, ParamDef, PartType, PinDef, PinKind, V3 } from '../parts/types';
 import { glbFromBase64 } from '../kit/netboard';
+import { MODEL_ELASTIC_DEFAULTS, MODEL_ELASTIC_PARAMS, modelElastic } from './modelflex';
 
 export const LIB_FORMAT = 'bench-library';
 export const LIB_FORMAT_VERSION = 1;
@@ -303,16 +304,23 @@ export const libPartId = (lib: Library, part: LibPart) => `${lib.id}/${part.id}`
 
 /** A library part as a part type the app can place, draw, simulate and wire. */
 export function libPartType(lib: Library, part: LibPart): PartType {
+  // an imported 3D model on its own (no pins, no moving pieces): it can be made a spring or bendy
+  const model = !part.moving?.length && !part.pins?.length && !part.pinRows?.length && !part.sketch && !part.device ? part.shape.find((s) => s.model)?.model : undefined;
   return {
     id: libPartId(lib, part),
     name: part.name,
     category: part.category ?? lib.category ?? 'Libraries',
     description: `${part.description ?? ''}${part.description ? '\n' : ''}From the library "${lib.name}" ${lib.version} by ${lib.author}.`,
     swatch: part.swatch ?? part.shape.find((s) => s.color)?.color ?? '#888888',
-    params: part.params ?? [],
-    defaults: part.defaults ?? {},
+    params: [...(part.params ?? []), ...(model ? MODEL_ELASTIC_PARAMS : [])],
+    defaults: { ...(model ? MODEL_ELASTIC_DEFAULTS : {}), ...(part.defaults ?? {}) },
     programmable: part.sketch ? 'sketch' : undefined,
-    build: () => {
+    build: (p: Record<string, any> = {}) => {
+      if (model && p.elastic && p.elastic !== 'rigid') {
+        const color = part.shape.find((s) => s.model)?.color ?? part.swatch ?? '#888888';
+        const built = modelElastic(part.name, modelGeometry(model), color, part.mass, p);
+        if (built) return built as any;
+      }
       const { visual, solid } = shapesOf(part.shape);
       const pins: PinDef[] = [];
       for (const r of part.pinRows ?? []) {
