@@ -288,9 +288,17 @@ export class Sim {
 
     // 3c. clocks' escapements, and rubber bands (elastic.ts)
     this.elastic.mech = this.mech;
+    this.elastic.finishBends();
     for (const v of views) if (v.build.escapement) this.elastic.addEscapement(v, v.build.escapement, this.joints);
     for (const b of bands) if (!this.elastic.addBand(b, (k) => this.byKey.get(k), (k) => this.members.get(k))) this.warn(`a rubber band to a missing part was left out`);
     if (this.elastic.springs.length || this.elastic.bands.length) console.info(`[elastic] ${this.elastic.springs.length} springs, ${this.elastic.bands.length} rubber bands, ${this.elastic.escapements.length} escapements`);
+    // a bendy thing's light pieces in a chain, pulled hard: one solver pass let its joints gape (3.6 cm
+    // on a PLA strip yanked by a 64x grip); four close that 4.5x. Only for builds with bendy parts,
+    // so nothing else changes
+    if (this.elastic.springs.some((s) => s.kind === 'ball')) {
+      this.world.integrationParameters.numInternalPgsIterations = 4;
+      console.info('[elastic] bendy parts: 4 solver passes for their joints');
+    }
 
     // brushless motors with propellers (thrusters.ts): their ESC sets them going
     for (const v of views) {
@@ -923,10 +931,12 @@ export class Sim {
       const k = Math.min(120, 14 * Math.sqrt(str));
       const maxF = Sim.HAND_FORCE * str;
       const mass = rb.mass();
-      const f = this.grab.target.clone().sub(p).multiplyScalar(k * k).sub(vp.multiplyScalar(2 * k)).add(new THREE.Vector3(0, this.g, 0)).multiplyScalar(mass);
+      // (its weight: mass x gravity scale; a light spring end given inertia only weighs what it did)
+      const weight = mass * rb.gravityScale() * this.g;
+      const f = this.grab.target.clone().sub(p).multiplyScalar(k * k).sub(vp.multiplyScalar(2 * k)).multiplyScalar(mass).add(new THREE.Vector3(0, weight, 0));
       if (f.length() > maxF) {
         f.setLength(maxF);
-        if (!this.grab.heavyTold && mass * this.g > maxF * 0.9) {
+        if (!this.grab.heavyTold && weight > maxF * 0.9) {
           this.grab.heavyTold = true;
           this.log(`too heavy to lift at this grip (${(mass / 1000).toFixed(1)} kg): scroll up for a firmer grip, or drag it`, 'warn');
         }

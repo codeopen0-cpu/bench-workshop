@@ -93,6 +93,8 @@ export interface SpringDef {
    *  way (cv), its material's stiffness (g/(cm*s^2)) and the stress it takes a set at and breaks at
    *  (same units): the joint works out how hard it is bent */
   bend?: { s: number; cu: number; cv: number; E: number; yieldStress: number; breakStress: number };
+  /** it snapped: its look comes apart there (a bendy thing's drawing tears at that joint) */
+  broke?: () => void;
   /** redraws its look: how far it is from rest (cm or rad), the wind (rad), how far it has turned */
   look?: (s: { travel: number; wind: number; turned: number }) => void;
 }

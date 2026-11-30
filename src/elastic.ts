@@ -190,6 +190,8 @@ export class ElasticSim {
         return k1 * u.dot(E) ** 2 + k2 * v.dot(E) ** 2 + kt * ax.dot(E) ** 2;
       }) as [number, number, number];
       st.kAxes = K;
+      // (not steadied as a coil spring is: a bendy thing's pieces given inertia swung in big slow
+      //  waves; its chain holds its bend right as it is. Its joints get more solver passes: sim.ts)
       st.targets ??= [0, 0, 0];
       st.cAxes = K.map((k, i) => {
         const e = new THREE.Vector3(i === 0 ? 1 : 0, i === 1 ? 1 : 0, i === 2 ? 1 : 0);
@@ -206,6 +208,7 @@ export class ElasticSim {
     }
     const j = rec.joint as RAPIER_NS.RevoluteImpulseJoint;
     j.configureMotorModel(R.MotorModel.ForceBased);
+    this.steady(rec, st);
     if (st.kind === 'prismatic') {
       const ma = rec.ga.fixed ? Infinity : rec.ga.rb.mass(), mb = rec.gb.fixed ? Infinity : rec.gb.rb.mass();
       const m = ma === Infinity ? mb : mb === Infinity ? ma : (ma * mb) / (ma + mb);
@@ -219,6 +222,53 @@ export class ElasticSim {
       st.last = relAngle(rec.ga, rec.gb, rec.axis);
     }
     console.info(`[elastic] ${rec.view.inst.name}: ${def.label ?? rec.def.name} ${st.kind} spring, k ${def.k.toExponential(2)}, damping ${st.damping.toExponential(2)}`);
+  }
+
+  /** All joints made: a bendy thing's pieces get drag on their own motion, as its material and the
+   *  air give it. Its joints' damping only knows their two neighbours, so a heavy weight on a soft
+   *  bar swung on and on (and swings past 60 degrees at a joint fed it: rubber with 63 g on its end
+   *  swung harder and harder). Damping each joint for everything beyond it made the solver chatter;
+   *  drag on the pieces, which the engine solves itself, settles it. Rubber, foam, TPU most (about
+   *  2 a second), plastics some (0.6), steel little (0.35). */
+  finishBends() {
+    const drag = new Map<Group, number>();
+    for (const st of this.springs) if (st.kind === 'ball' && !st.broken)
+      for (const g of [st.rec.ga, st.rec.gb]) if (!g.fixed) drag.set(g, Math.max(drag.get(g) ?? 0, 7 * (st.def.zeta ?? 0.05)));
+    for (const [g, d] of drag) {
+      g.rb.setAngularDamping(Math.max(g.rb.angularDamping(), d));
+      g.rb.setLinearDamping(Math.max(g.rb.linearDamping(), d * 0.5));
+    }
+    if (drag.size) console.info(`[elastic] ${drag.size} bendy pieces given drag (${[...new Set(drag.values())].map((d) => d.toFixed(2)).join(', ')} a second)`);
+  }
+
+  /** A stiff spring on a light end: the step can't follow it, and Rapier's spring motor then pushes
+   *  the wrong amount, even the wrong way (3 N up on a coil spring's bare 0.87 g top shortened it by
+   *  1 mm). Such an end gets more inertia, not weight (its gravity is scaled to match), until the
+   *  spring's swing takes about 12 steps: it then moves a little more slowly, but holds its force
+   *  right. (Rapier: with 100 g on the end the force came out within 2 %.) */
+  private extra = new Map<number, { rb: RAPIER_NS.RigidBody; real: number; m: number; i: number }>();
+  private steady(rec: JointRec, st: SpringState) {
+    const sides = [rec.ga, rec.gb].filter((g) => !g.fixed && g.rb.isDynamic());
+    if (!sides.length) return;
+    const per = 4 * this.dt * this.dt * sides.length; // (k * per = what keeps omega * dt <= 0.5)
+    for (const g of sides) {
+      const rb = g.rb;
+      let e = this.extra.get(rb.handle);
+      if (!e) this.extra.set(rb.handle, (e = { rb, real: rb.mass(), m: 0, i: 0 }));
+      let m = e.m, i = e.i;
+      if (st.kind === 'prismatic') m = Math.max(m, st.def.k * per - e.real);
+      else {
+        const own = invInertia(rb, rec.axis.clone().applyQuaternion(quat(rec.ga.rb.rotation())));
+        if (own > 0) i = Math.max(i, st.def.k * per - (1 / own - e.i));
+      }
+      if (m <= e.m + 1e-9 && i <= e.i + 1e-9) continue;
+      const com = (rb as any).localCom?.() ?? { x: 0, y: 0, z: 0 };
+      rb.setAdditionalMassProperties(m, com, { x: i, y: i, z: i }, { x: 0, y: 0, z: 0, w: 1 }, true);
+      rb.setGravityScale(e.real / (e.real + m), true);
+      console.info(`[elastic] ${rec.view.inst.name}: a light end on a stiff spring: ${m > e.m ? `${(m / e.real).toFixed(1)}x its mass ` : ''}${i > e.i ? `+${i.toExponential(1)} g*cm^2 ` : ''}added as inertia only (weight unchanged), so the step holds its spring right`);
+      e.m = m;
+      e.i = i;
+    }
   }
 
   springsOf(uid: string) {
@@ -349,6 +399,7 @@ export class ElasticSim {
     st.broken = true;
     (st.rec as any).broken = true;
     this.world.removeImpulseJoint(st.rec.joint, true);
+    st.def.broke?.(); // (its drawing comes apart there too)
     this.log(`${st.view.inst.name}: ${st.def.label ?? 'it'} snapped (${how})`, 'bad');
   }
 
@@ -414,6 +465,15 @@ export class ElasticSim {
     const f = Math.max(0, k * b.stretch + c * opening);
     b.force = f / 1e5;
     b.peak = Math.max(b.peak, b.force);
+    // a taut band twisting: rubber turns its twist into heat, so a weight spinning on it slows down
+    // (most of its spin gone in a second or so) instead of spinning on and on
+    const spin = v3(b.gb.rb.angvel()).sub(v3(b.ga.rb.angvel())).dot(dir);
+    const ia = b.ga.fixed ? 0 : invInertia(b.ga.rb, dir), ib = b.gb.fixed ? 0 : invInertia(b.gb.rb, dir);
+    if (Math.abs(spin) > 1e-3 && ia + ib > 0) {
+      const tw = (-spin * Math.min(1, 3 * this.dt)) / (ia + ib);
+      if (!b.gb.fixed) kickTwist(b.gb.rb, { x: dir.x * tw, y: dir.y * tw, z: dir.z * tw }, pb);
+      if (!b.ga.fixed) kickTwist(b.ga.rb, { x: -dir.x * tw, y: -dir.y * tw, z: -dir.z * tw }, pa);
+    }
     const imp = dir.multiplyScalar(f * this.dt);
     if (!b.ga.fixed) kickAt(b.ga.rb, { x: imp.x, y: imp.y, z: imp.z }, { x: pa.x, y: pa.y, z: pa.z });
     if (!b.gb.fixed) kickAt(b.gb.rb, { x: -imp.x, y: -imp.y, z: -imp.z }, { x: pb.x, y: pb.y, z: pb.z });

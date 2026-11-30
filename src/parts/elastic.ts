@@ -111,8 +111,9 @@ export function flexBuild(o: FlexOptions): { bodies: BodyDef[]; joints: JointDef
     c[ax] = o.min[ax] + s * (i + 0.5);
     centres.push(c);
   }
-  // the skinned drawing: in the first piece's frame; bone i sits at piece i's origin
-  const geo = o.geometry.clone();
+  // the skinned drawing: in the first piece's frame; bone i sits at piece i's origin. (Each triangle
+  // with corners of its own, so where a joint snaps the drawing can come apart there.)
+  const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
   geo.translate(-centres[0][0], -centres[0][1], -centres[0][2]);
   const pos = geo.getAttribute('position');
   const skinIndex: number[] = [], skinWeight: number[] = [];
@@ -140,6 +141,27 @@ export function flexBuild(o: FlexOptions): { bodies: BodyDef[]; joints: JointDef
   skinned.bind(new THREE.Skeleton(bones, inverses), new THREE.Matrix4());
   skinned.raycast = () => {}; // (the pieces' pick boxes answer the mouse: something glued on the far end goes on that piece)
   skinned.userData.flex = true;
+  /** joint i (between pieces i-1 and i) snapped: each triangle there goes wholly with the piece its
+   *  middle is in, so the drawing parts where the thing broke */
+  const tear = (i: number) => {
+    const si = geo.getAttribute('skinIndex') as THREE.BufferAttribute, sw = geo.getAttribute('skinWeight') as THREE.BufferAttribute;
+    const cut = o.min[ax] + s * i - centres[0][ax]; // (the joint's place, in the drawing's frame)
+    let moved = 0;
+    for (let t = 0; t * 3 < pos.count; t++) {
+      const mid = (pos.getComponent(t * 3, ax) + pos.getComponent(t * 3 + 1, ax) + pos.getComponent(t * 3 + 2, ax)) / 3;
+      const side = mid >= cut ? i : i - 1;
+      for (let k = t * 3; k < t * 3 + 3; k++) {
+        const a = si.getX(k), b = si.getY(k);
+        if ((a === i - 1 && b === i) || (a === i && b === i - 1)) {
+          si.setXY(k, side, side);
+          sw.setXY(k, 1, 0);
+          moved++;
+        }
+      }
+    }
+    si.needsUpdate = sw.needsUpdate = true;
+    console.info(`[flex] torn at joint ${i}: ${moved} corners now go with one side`);
+  };
 
   const bodies: BodyDef[] = [];
   const joints: JointDef[] = [];
@@ -158,12 +180,15 @@ export function flexBuild(o: FlexOptions): { bodies: BodyDef[]; joints: JointDef
       const anchor: V3 = [...centres[i]];
       anchor[ax] = lo;
       const yieldStress = o.material.yieldMPa * MPA, breakStress = o.material.breakMPa * MPA;
+      // (brittle things snap at their strength; a metal strip folds and kinks but doesn't break from
+      //  bending; other plastics tear only well past it)
+      const metal = !o.material.brittle && o.material.E >= 50;
       joints.push({
         kind: 'ball', name: `bend${i}`, a: i === 1 ? 'body' : `flex${i - 1}`, b: name, anchor, axis: unit(ax),
         spring: {
           k: (E * Iu) / s, k2: (E * Iv) / s, kTwist: (G * J) / s, across: unit(u), zeta: Math.max(0.05, o.material.zeta * 3),
-          bend: { s, cu, cv, E, yieldStress, breakStress: o.material.brittle ? breakStress : breakStress * 2.5 },
-          label: 'it',
+          bend: { s, cu, cv, E, yieldStress, breakStress: o.material.brittle ? breakStress : metal ? Infinity : breakStress * 2.5 },
+          label: 'it', broke: () => tear(i),
         },
       });
     }
@@ -179,9 +204,14 @@ export const longest = (size: V3): 0 | 1 | 2 => (size[0] >= size[1] && size[0] >
 /** a coil spring's numbers, from its wire, size and material (cm, g, s) */
 export function coilSpring(p: { wire: number; od: number; length: number; turns: number; material: string; type?: string }) {
   const m = ELASTIC[p.material] ?? ELASTIC.springSteel;
-  const d = p.wire / 10, OD = p.od / 10, L0 = p.length / 10, n = Math.max(0.5, p.turns);
+  const d = p.wire / 10, OD = p.od / 10, n = Math.max(0.5, p.turns);
   const D = Math.max(OD - d, d * 1.5); // (its mean diameter)
   const nt = n + 2; // (a closed end at each end: one dead coil)
+  // (a compression spring shorter than its coils pressed together can't be made: it is made a
+  //  quarter longer than that, and says so)
+  const asked = p.length / 10, minL = p.type === 'extension' ? nt * d : nt * d * 1.25;
+  const L0 = Math.max(asked, minL);
+  const tooShort = asked < minL - 1e-9;
   const C = D / d;
   const wahl = (4 * C - 1) / (4 * C - 4) + 0.615 / C; // (the stress is higher on the inside of the coil)
   const k = (m.G * GPA * d ** 4) / (8 * D ** 3 * n); // g/s^2: force per cm
@@ -190,7 +220,7 @@ export function coilSpring(p: { wire: number; od: number; length: number; turns:
   const extension = p.type === 'extension';
   const solid = nt * d;
   return {
-    m, d, OD, D, L0, n, nt, k, solid, extension,
+    m, d, OD, D, L0, n, nt, k, solid, extension, tooShort,
     mass: ((Math.PI ** 2 * D * nt * d ** 2) / 4) * m.density,
     /** cm it can move before it takes a set (or snaps, brittle) */
     yieldAt: Fy / k,
@@ -258,7 +288,8 @@ export const coilSpringPart: PartType = {
       joints: [{
         kind: 'prismatic', name: 'spring', a: 'base', b: 'top', anchor: [0, L0 - d / 2, 0], axis: [0, 1, 0],
         spring: {
-          k: c.k, zeta: Math.max(0.03, c.m.zeta * 4), label: 'the spring',
+          k: c.k, zeta: Math.max(0.03, c.m.zeta * 4), label: 'the spring', restLen: L0,
+          ...(c.tooShort ? { info: [`made ${(L0 * 10).toFixed(1)} mm long: ${p.length} mm is shorter than its ${c.nt} coils of ${p.wire} mm wire pressed together`] } : {}),
           min: c.extension ? 0 : c.solid - L0, max: Math.max(L0 * 5, c.yieldAt * 3),
           yieldAt: c.yieldAt, breakAt: c.breakAt, look,
           // (an extension spring's coils press together: it pulls from the start (its initial

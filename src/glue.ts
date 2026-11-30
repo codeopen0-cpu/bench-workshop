@@ -300,7 +300,7 @@ export class GlueCheck {
       };
       const m = inertia(mo.al);
       // less what pushed it: gravity, its damping, contacts, kicks
-      f.addScaledVector(grav, -mass);
+      f.addScaledVector(grav, -mass * g.rb.gravityScale()); // (what it weighs: see elastic.ts steady)
       const ld = g.rb.linearDamping(), ad = g.rb.angularDamping();
       if (ld) f.addScaledVector(mo.v, (mass * ld) / (1 + STEP * ld));
       if (ad) m.add(inertia(mo.w).multiplyScalar(ad / (1 + STEP * ad)));
@@ -414,7 +414,7 @@ export class GlueCheck {
         const r = residualOf(g).f.clone();
         for (const c of touchesOf(g)) r.sub(c.fr);
         this.errSum += r.length() / NEWTON;
-        this.weightSum += (g.rb.mass() * sim.g) / NEWTON;
+        this.weightSum += (g.rb.mass() * g.rb.gravityScale() * sim.g) / NEWTON;
         this.errN++;
       }
     void leftErr;

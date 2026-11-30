@@ -154,7 +154,7 @@ export class LoadWatch {
       for (const m of machines) {
         const e = byMachine.get(m.root)!;
         let mass = 0;
-        for (const g of m.set) mass += g.rb.mass();
+        for (const g of m.set) mass += g.rb.mass() * g.rb.gravityScale(); // (its weight: a spring end's added inertia weighs nothing)
         const weightN = (mass * sim.g) / 1e5;
         const now = e.thrust > 0.01 ? weightN / e.thrust : 0;
         const key = `fly:${m.root.members[0].key}`;
