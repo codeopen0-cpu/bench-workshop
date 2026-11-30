@@ -2,7 +2,7 @@
 // optionally a microcontroller that runs sketches). Both go into your "My parts" library.
 import type { LibPart, LibPinRow } from '../lib/format';
 import { readKicadPcb, isConnector, kicadPart, type KicadBoard } from '../lib/kicad';
-import { installed, MY_LIB, removeMyPart, saveMyPart } from '../lib/store';
+import { installed, MY_LIB, removeMyPart, saveMyPart, saveMyParts } from '../lib/store';
 import type { PinKind } from '../parts/types';
 import type { Project } from '../project';
 
@@ -22,6 +22,8 @@ interface Host {
   log(msg: string, level?: 'info' | 'warn' | 'bad'): void;
   /** after saving: start placing the new part */
   place(typeId: string): void;
+  /** several new parts at once (a model's separate pieces): on the bench, as they sat in the model */
+  placeGroup?(items: { typeId: string; at: [number, number, number]; size?: [number, number, number] }[]): void;
 }
 
 function modal(title: string, sub: string, onClose: () => void) {
@@ -143,11 +145,26 @@ export async function importModel(host: Host) {
     el('option', { value: 'simple', textContent: 'Simple: wrapped (one piece, like shrink wrap)' }),
     el('option', { value: 'box', textContent: 'Box: just its box' })) as HTMLSelectElement;
   const info = el('div', { className: 'pm-note' });
+  // its separate pieces (not touching each other): each can be a part of its own, as a slicer splits
+  // a plate into objects
+  const splitBox = input({ type: 'checkbox', checked: true }) as HTMLInputElement;
+  const splitNote = el('span');
+  const splitRow = el('label', { className: 'pm-field', style: 'display:none' },
+    el('span', { textContent: 'Separate pieces' }),
+    el('span', { className: 'pm-row' }, splitBox, splitNote),
+    el('small', { textContent: 'Each piece becomes its own part (numbered left to right), put on the bench where it sat in the model: gears, a lid, hands that move on their own. Untick to keep it all as one part.' }));
+  let split: ReturnType<typeof M.splitPieces> = null;
   let prep: ReturnType<typeof M.prepareModel> | null = null;
   const density = () => M.MATERIALS.find((x) => x.id === material.value)?.density ?? 1;
   const update = () => {
     prep?.geo.dispose();
+    for (const p of split?.pieces ?? []) p.prep.geo.dispose();
     prep = M.prepareModel(src, unit.value as any, up.value === 'z', Math.max(0.01, Number(scale.value) || 100) / 100);
+    const t0 = performance.now();
+    split = M.splitPieces(prep);
+    if (split) console.info(`[model] ${fileName}: ${split.pieces.length} separate pieces (${split.pieces.map((p) => p.triangles).join(', ')} triangles)${split.crumbs ? `, ${split.crumbs} crumbs dropped` : ''}, found in ${(performance.now() - t0).toFixed(0)} ms`);
+    splitRow.style.display = split ? '' : 'none';
+    splitNote.textContent = split ? ` Split into ${split.pieces.length} parts: its pieces don't touch${split.crumbs ? ` (${split.crumbs} tiny crumb${split.crumbs > 1 ? 's' : ''} left out)` : ''}` : '';
     const [w, h, d] = prep.size;
     grams.disabled = material.value !== 'custom';
     if (material.value !== 'custom' && prep.closed) grams.value = String(+(prep.volume * density()).toFixed(1));
@@ -162,9 +179,38 @@ export async function importModel(host: Host) {
     el('div', { className: 'pm-grid' }, field('Name', name), field('Colour', color), field('Units in the file', unit), field('Which way is up', up), field('Scale (%)', scale), field('Made of', material)),
     field('Weight (g)', grams, 'Worked out from its volume and what it is made of; choose "I know its weight" to type it.'),
     field('Physical shape', fit, 'What touches, rolls and stacks. Detailed takes a moment on import (only once).'),
+    splitRow,
     info,
     el('div', { className: 'pm-note', textContent: 'Once placed it is a part like any other: glue things to it, glue it to things, pin it to the bench, pick it up while running.' }),
   );
+  /** each piece its own part: its own solid shape and weight (a weight you typed shared by volume) */
+  const importPieces = async (pieces: import('../lib/model').Piece[]) => {
+    const nm = name.value.trim() || 'My model';
+    const shapes: { hulls: import('../lib/model').Hull[]; how: string; vol: number }[] = [];
+    for (const p of pieces) {
+      go.textContent = `Working out piece ${shapes.length + 1} of ${pieces.length}...`;
+      await new Promise((r) => setTimeout(r, 0));
+      const s = await M.solidShape(p.prep, fit.value as any);
+      shapes.push({ ...s, vol: p.prep.closed ? p.prep.volume : s.hulls.reduce((t, h) => t + h.vol, 0) });
+    }
+    const total = shapes.reduce((t, s) => t + s.vol, 0) || 1;
+    const parts = pieces.map((p, i) => {
+      const s = shapes[i];
+      const mass = material.value === 'custom' ? ((Number(grams.value) || 20) * s.vol) / total : Math.max(0.5, s.vol * density());
+      const label = `${nm} ${i + 1}`;
+      console.info(`[model] ${label}: at ${p.at.map((x) => x.toFixed(2)).join(', ')} cm, ${p.prep.size.map((x) => x.toFixed(1)).join(' x ')} cm, ${mass.toFixed(1)} g, ${s.how}`);
+      return M.modelPart({ id: `${slug(nm)}-${i + 1}`, name: label, color: color.value, prep: p.prep, hulls: s.hulls, mass,
+        description: `Piece ${i + 1} of ${pieces.length} of ${fileName}: ${p.prep.size.map((x) => x.toFixed(1)).join(' x ')} cm, ${mass.toFixed(0)} g, solid shape: ${s.how}.` });
+    });
+    const empty = parts.filter((_, i) => !shapes[i].hulls.length);
+    if (empty.length) throw new Error(`${empty.map((p) => p.name).join(', ')} ha${empty.length > 1 ? 've' : 's'} no solid shape (flat?): untick "Separate pieces" to keep it as one`);
+    const r = await saveMyParts(parts);
+    host.log(r.ok ? `${nm}: imported as ${parts.length} separate parts into My parts (${nm} 1 to ${nm} ${parts.length})` : r.message, r.ok ? 'info' : 'bad');
+    if (!r.ok) return;
+    m.close();
+    if (host.placeGroup) host.placeGroup(parts.map((p, i) => ({ typeId: `${MY_LIB}/${p.id}`, at: pieces[i].at, size: pieces[i].prep.size })));
+    else host.place(`${MY_LIB}/${parts[0].id}`);
+  };
   const go = el('button', { className: 'primary', textContent: 'Import' }) as HTMLButtonElement;
   go.onclick = async () => {
     if (!prep) return;
@@ -172,6 +218,7 @@ export async function importModel(host: Host) {
     go.textContent = 'Working out its shape...';
     await new Promise((r) => setTimeout(r, 30)); // (let the button say so before the work starts)
     try {
+      if (split && splitBox.checked) return await importPieces(split.pieces);
       const shape = await M.solidShape(prep, fit.value as any);
       const hullVol = shape.hulls.reduce((s, h) => s + h.vol, 0);
       const vol = prep.closed ? prep.volume : hullVol;

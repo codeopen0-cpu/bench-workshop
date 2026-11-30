@@ -196,6 +196,24 @@ export class App {
       const t = PART_BY_ID.get(typeId);
       if (t) this.startPlacing(t);
     },
+    // (a model's separate pieces: on the bench where the view looks, each where it sat in the model;
+    //  ones that sat higher up start in the air, as they were, and fall when it runs)
+    placeGroup: (items: { typeId: string; at: V3; size?: V3 }[]) => {
+      // where the view looks, unless that's on top of what's already on the bench: then beside it
+      const c = this.stage.orbit.target.clone().setY(0);
+      const half = (i: number) => Math.max(...items.map((x) => Math.abs(x.at[i]) + (x.size?.[i] ?? 0) / 2));
+      const hx = half(0), hz = half(2);
+      const there = new THREE.Box3();
+      for (const v of this.views.values()) there.expandByObject(v.root);
+      if (!there.isEmpty() && c.x + hx > there.min.x && c.x - hx < there.max.x && c.z + hz > there.min.z && c.z - hz < there.max.z) c.x = there.max.x + hx + 3;
+      const uids = items.filter((x) => PART_BY_ID.has(x.typeId)).map((x) => {
+        // (named as the piece, "Clock 3", not "Clock 3 1", unless that's taken)
+        const nm = PART_BY_ID.get(x.typeId)!.name;
+        return this.placeAt(x.typeId, [c.x + x.at[0], x.at[1], c.z + x.at[2]], [0, 1, 0], { name: this.project.parts.some((p) => p.name === nm) ? uniqueName(this.project, nm) : nm });
+      });
+      console.info(`[model] placed ${uids.length} pieces round ${c.x.toFixed(1)}, ${c.z.toFixed(1)}`);
+      if (uids.length) this.select(uids[0]);
+    },
   };
   private pressed: Device | null = null;
   private rubber: THREE.Line;
@@ -2352,7 +2370,7 @@ export class App {
       'Sensors: a Thermal camera (AMG8833, 8 x 8 temperatures; Adafruit_AMG88xx) sees Warm objects; a Lidar (RPLidar A1; the RPLidar library on a serial port) measures all the way round. ' +
       'Courses (parts list): a ramp or hill, stairs, speed bumps, walls, an arena, rough ground, an obstacle field and line tracks to test a robot on; they are fixed in place on the bench. ' +
       'Ruler (M): click two points for the distance. Meter (V): a multimeter: click a pin (red probe), then another (black); it reads live while running. Parts list: what to buy with rough prices, and a wiring sheet to copy, save or print. ' +
-      'Your own designs: My boards > Import 3D model (.stl) makes a part of it (its look, its weight, and a solid shape that keeps holes and hollows open). ' +
+      'Your own designs: My boards > Import 3D model (.stl) makes a part of it (its look, its weight, and a solid shape that keeps holes and hollows open); pieces of it that don\'t touch (gears, a lid, a clock\'s hands) can each become their own part, put down as they sat in the model. ' +
       'Grid (toolbar, G): parts snap to it when placed or moved; a part you put things on gets its own grid that fits it (odd sizes too), shown as blue dots. UI (toolbar): how big the buttons and text are; auto follows your display settings and screen. ' +
       'Your own boards: My boards (bottom of the parts list) > Import KiCad board or Make a part. Libraries: add-on parts to download. ' +
       'Drag with the left mouse to turn the view, right to slide, wheel to move forward and back the way you look (Ctrl + wheel: zoom).Run starts everything; while running, drag a part to pick it up and carry it (while holding: W A S D and R / F move the camera and what you hold comes along, right-drag turns the camera, Q / E turn it, the wheel sets the grip; let go to drop or throw it); hold Shift to shove things with a small ball. Click buttons to press them. Pin graph shows pins over time; Plot in a serial monitor graphs printed numbers.', 'info');

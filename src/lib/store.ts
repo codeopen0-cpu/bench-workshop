@@ -278,8 +278,13 @@ sketchLibraries.resolve = (includes: string[]) => {
 /** Your own parts (imported KiCad boards, parts made in the app) live in one library: "My parts". */
 export const MY_LIB = 'my-parts';
 export async function saveMyPart(part: import('./format').LibPart) {
+  return saveMyParts([part]);
+}
+/** several at once (a model split into its separate pieces): one write */
+export async function saveMyParts(add: import('./format').LibPart[]) {
   const old = installed.get(MY_LIB);
-  const parts = [...(old?.parts ?? []).filter((p) => p.id !== part.id), part];
+  const ids = new Set(add.map((p) => p.id));
+  const parts = [...(old?.parts ?? []).filter((p) => !ids.has(p.id)), ...add];
   const v = (old?.version ?? '0.0.0').split('.').map(Number);
   const lib: Library = {
     format: 'bench-library',

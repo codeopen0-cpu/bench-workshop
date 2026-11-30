@@ -18,7 +18,8 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   or G) snaps parts as you place and move them, and a part you put things on gets its own grid that
   fits it, odd sizes too. Search the parts list with Ctrl+F.
 - **Your own designs:** import a 3D model (.stl) as a part (its weight from its volume and material,
-  and a solid shape that keeps holes and hollows open), import a KiCad board (pins, copper and its
+  and a solid shape that keeps holes and hollows open; pieces that don't touch, like a slicer's
+  "split to objects", can each be their own part, put down as they sat in the model), import a KiCad board (pins, copper and its
   3D look), or make a board in the app.
 - **Run** real physics (Rapier): motors have their real torque, servos stall when the load is too
   heavy, wires have a length, pull what they're attached to and snap if stretched too far. Pick
