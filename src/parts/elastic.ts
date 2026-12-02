@@ -425,6 +425,34 @@ export const mainspringPart: PartType = {
 
 // ------------------------------------------------------------------------------------------ escapement
 
+/** The anchor: the fork that rocks with the pendulum, its two pallets catching the escape wheel's
+ *  teeth, one each side, spanning about seven and a half teeth as a Graham anchor does. Drawn in the
+ *  pendulum's frame (its arbor at the origin, the wheel's centre `zp` below along -z, the wheel's
+ *  plane `dy` along y): only its look; locking and pushing are worked out in elastic.ts. */
+function anchorGroup(rw: number, m: number, teeth: number, zp: number, dy: number) {
+  const g = group();
+  const ra = rw + m; // (the teeth's tips)
+  const half = Math.min(Math.PI / 3, (3.75 * 2 * Math.PI) / teeth);
+  const steel = '#5b6470', polished = '#d5d8dc';
+  /** a flat bar between two points in the wheel's plane */
+  const bar = (x1: number, z1: number, x2: number, z2: number, w: number, color: string, h = 0.14) => {
+    const dx = x2 - x1, dz = z2 - z1;
+    const b = boxMesh(Math.hypot(dx, dz), h, w, color, (x1 + x2) / 2, dy, (z1 + z2) / 2);
+    b.rotation.y = Math.atan2(-dz, dx);
+    return b;
+  };
+  for (const s of [-1, 1]) {
+    // its pallet: a polished block set along the radius, its face on the teeth's tips
+    const ux = s * Math.sin(half), uz = Math.cos(half);
+    const tipR = ra + 0.02, outR = ra + 2 * m;
+    g.add(bar(ux * tipR, uz * tipR - zp, ux * outR, uz * outR - zp, Math.max(0.1, m * 0.9), polished, 0.26));
+    // and its arm, from the arbor out to the pallet's back
+    g.add(bar(0, 0, ux * outR, uz * outR - zp, Math.max(0.12, m * 1.4), steel));
+  }
+  g.add(cylMesh(Math.max(0.15, m * 2), 0.3, steel, 0, dy, 0, 16)); // (its hub on the arbor)
+  return g;
+}
+
 export const escapementPart: PartType = {
   id: 'escapement',
   name: 'Escapement (clock)',
@@ -459,7 +487,8 @@ export const escapementPart: PartType = {
     if (pend) {
       const L = p.L, bob = p.bob, br = Math.min(3, Math.max(0.6, Math.cbrt(bob / 8.5) * 0.9));
       const rod = boxMesh(0.12, 0.08, L, '#b9bec7', 0, 0, -L / 2);
-      const anchorVis = boxMesh(rw * 1.8, 0.15, 0.25, '#4a4f57', 0, -0.1, -0.3);
+      // the anchor in the wheel's plane (the pendulum's arbor is a little in front of it)
+      const anchorVis = anchorGroup(rw, m, teeth, zp, yw + tw / 2 - yo);
       oscBody = {
         name: 'osc', pos: [0, yo, zp], mass: bob + 2,
         colliders: [{ shape: { kind: 'cylinder', halfHeight: 0.3, radius: br }, pos: [0, 0, -L] }],
