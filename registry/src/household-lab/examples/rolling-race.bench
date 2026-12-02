@@ -1,0 +1,110 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Rolling race: hollow can vs solid cylinder",
+ "parts": [
+  {
+   "uid": "plank",
+   "type": "plate",
+   "name": "Plank",
+   "params": {
+    "w": 80,
+    "h": 1,
+    "d": 30,
+    "material": "wood",
+    "flex": "rigid",
+    "color": "#d8b07a"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    8.916467632710374,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0.1045285,
+    0.9945219
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "can",
+   "type": "household-lab/hollow-can",
+   "name": "Empty can",
+   "params": {},
+   "parent": null,
+   "pos": [
+    29.1324,
+    16.1515,
+    -7
+   ],
+   "rot": [
+    -0.0739128,
+    0.7032332,
+    0.0739128,
+    0.7032332
+   ]
+  },
+  {
+   "uid": "cyl",
+   "type": "household-lab/wooden-cylinder",
+   "name": "Wooden cylinder",
+   "params": {},
+   "parent": null,
+   "pos": [
+    29.1324,
+    16.1515,
+    7
+   ],
+   "rot": [
+    -0.0739128,
+    0.7032332,
+    0.0739128,
+    0.7032332
+   ]
+  },
+  {
+   "uid": "stop1",
+   "type": "household-lab/support-block",
+   "name": "Stop",
+   "params": {},
+   "parent": null,
+   "pos": [
+    -48,
+    0,
+    -10
+   ],
+   "rot": [
+    0,
+    0.7071068,
+    0,
+    0.7071068
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "stop2",
+   "type": "household-lab/support-block",
+   "name": "Stop",
+   "params": {},
+   "parent": null,
+   "pos": [
+    -48,
+    0,
+    10
+   ],
+   "rot": [
+    0,
+    0.7071068,
+    0,
+    0.7071068
+   ],
+   "pinned": true
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": []
+}

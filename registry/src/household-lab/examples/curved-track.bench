@@ -1,0 +1,84 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Marbles on the curved track",
+ "parts": [
+  {
+   "uid": "track1",
+   "type": "household-lab/curved-track",
+   "name": "Curved track",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "track2",
+   "type": "household-lab/curved-track",
+   "name": "Curved track (back)",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    1,
+    0,
+    0
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "marble",
+   "type": "household-lab/marble",
+   "name": "Marble",
+   "params": {},
+   "parent": null,
+   "pos": [
+    25.288,
+    14.6,
+    1.6
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "ball",
+   "type": "household-lab/ping-pong-ball",
+   "name": "Ping pong ball",
+   "params": {},
+   "parent": null,
+   "pos": [
+    -19.799,
+    8.201,
+    -1.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": []
+}

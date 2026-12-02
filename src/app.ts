@@ -28,7 +28,7 @@ import { CATEGORIES, PART_BY_ID, PARTS } from './parts/catalog';
 import type { PartType, Q4, V3 } from './parts/types';
 import { newProject, newUid, parentFirst, subtree, uniqueName, validate, wireLengthFor, type Band, type PartInst, type PinRef, type Project } from './project';
 import { Sim, STEP } from './sim';
-import { bandK, bandMesh, placeBand } from './elastic';
+import { BAND_KINDS, bandK, bandLook, bandMesh, placeBand } from './elastic';
 import { afterShelf, chemistryOf } from './parts/power';
 import { DEFAULT_GLUE, findBonds, GlueCheck, GLUES } from './glue';
 import { LoadsPanel, LoadWatch } from './ui/loads';
@@ -1085,7 +1085,9 @@ export class App {
       }
       const st = this.sim?.elastic.bandState(b.id);
       m.visible = !st?.broken;
-      placeBand(m, pa, pb, b.width, b.thick, Math.max(0, (pa.distanceTo(pb) - b.rest) / b.rest));
+      const lk = bandLook(b);
+      placeBand(m, pa, pb, lk.w, lk.t, b.kind && b.kind !== 'rubber' ? 0 : Math.max(0, (pa.distanceTo(pb) - b.rest) / b.rest));
+      (m.material as THREE.MeshStandardMaterial).color.set(b.color ?? BAND_KINDS[b.kind ?? 'rubber']?.color ?? '#c8553d');
     }
     for (const [id, m] of this.bandMeshes) if (!live.has(id)) {
       m.geometry.dispose();
@@ -2229,15 +2231,33 @@ export class App {
       // rubber bands on this part: each pulls its two ends together (elastic.ts)
       const bands = (this.project.bands ?? []).filter((b) => b.a.uid === inst.uid || b.b.uid === inst.uid);
       const bx = el('div', { className: 'box' });
-      if (bands.length) bx.append(el('div', { textContent: 'Rubber bands:' }));
+      if (bands.length) bx.append(el('div', { textContent: 'Rubber bands and strings:' }));
       for (const b of bands) {
         const other = b.a.uid === inst.uid ? b.b.uid : b.a.uid;
-        const rest = el('input', { type: 'number', min: '0.5', max: '200', step: '0.1', value: String(b.rest), title: 'unstretched length, cm (shorter = pulls harder)', style: 'width:64px',
+        const rest = el('input', { type: 'number', min: '0.5', max: '200', step: '0.1', value: String(b.rest), title: 'unstretched length, cm (shorter = pulls harder; a string is slack when its ends are closer than this)', style: 'width:64px',
           onchange: (e: Event) => { const x = Number((e.target as HTMLInputElement).value); if (x > 0) { this.snapshot(); b.rest = x; this.changed(false); } } });
-        bx.append(el('div', { className: 'row' }, el('span', { textContent: `to ${other === inst.uid ? 'itself' : this.nameOf(other)}, unstretched`, style: 'flex:1' }), rest, el('span', { textContent: 'cm' }),
-          el('button', { textContent: 'Remove', onclick: () => this.removeBand(b.id) })));
+        // what it is: a rubber band, or a string, yarn or fishing line (a pendulum's line). Turned into
+        // a string it is made as long as it is now, just taut
+        const kind = el('select', { title: 'What it is: a rubber band stretches a lot; a string, yarn or fishing line hardly at all (it goes slack, and breaks if pulled too hard)',
+          onchange: (e: Event) => {
+            const k = (e.target as HTMLSelectElement).value;
+            this.snapshot();
+            const wasRubber = !b.kind || b.kind === 'rubber';
+            b.kind = k === 'rubber' ? undefined : k;
+            b.color = undefined;
+            if (wasRubber && b.kind) {
+              const pa = this.bandEnd(b.a), pb = this.bandEnd(b.b);
+              if (pa && pb) b.rest = Math.max(0.5, Math.round(pa.distanceTo(pb) * 10) / 10);
+            }
+            this.log(`${this.nameOf(inst.uid)}: the band is now ${BAND_KINDS[k].label.toLowerCase()}, ${b.rest} cm long`);
+            this.changed(false);
+            this.refreshAll();
+          } }, ...Object.entries(BAND_KINDS).map(([v, k]) => el('option', { value: v, textContent: k.label, selected: (b.kind ?? 'rubber') === v })));
+        bx.append(el('div', { className: 'row' }, el('span', { textContent: `to ${other === inst.uid ? 'itself' : this.nameOf(other)}`, style: 'flex:1' }), kind),
+          el('div', { className: 'row' }, el('span', { textContent: 'unstretched', style: 'flex:1' }), rest, el('span', { textContent: 'cm' }),
+            el('button', { textContent: 'Remove', onclick: () => this.removeBand(b.id) })));
       }
-      bx.append(el('div', { className: 'row' }, el('button', { textContent: this.banding ? 'Click two points...' : 'Rubber band...', className: this.banding ? 'active' : '', title: 'Stretch a rubber band between two points: click where it starts, then where it goes. It pulls them together, harder the more it stretches; past 8x its length it snaps.',
+      bx.append(el('div', { className: 'row' }, el('button', { textContent: this.banding ? 'Click two points...' : 'Rubber band...', className: this.banding ? 'active' : '', title: 'Stretch a rubber band between two points: click where it starts, then where it goes. It pulls them together, harder the more it stretches; past 8x its length it snaps. Then choose it to be a string, yarn or fishing line instead (a pendulum\'s line).',
         onclick: () => { this.banding = this.banding ? null : { from: null }; this.gluing = null; this.belting = null; this.refreshAll(); } })));
       box.append(bx);
     }
@@ -2360,7 +2380,7 @@ export class App {
       'Wire (C): click a pin, then another. Program: write the selected board\'s code. ' +
       'Finding a part: type in the search box at the top of the parts list (Ctrl+F; Enter picks the first one). The Libraries window has its own search. ' +
       'Mechanics: gears mesh when their teeth meet (by tooth count); pulleys turn together through a belt (select one, Belt to...); an Axle (free) holds gears and pulleys (its "Turns" setting makes it a ratchet: one way only); a Tank track has its own motor; mecanum and omni wheels drive any way. ' +
-      'Springs: a Coil spring squeezes or stretches and pushes back; a Mainspring drives a gear train (select it while running to wind it); an Escapement lets a clock\'s train on one beat at a time (see the Spring clock example). A Block, Plate or Rod set to "Bends" springs back, and an imported 3D model can be a coil spring, spiral spring or bendy (its "Elastic" setting). Rubber band: select a part, Rubber band..., then click the two points. Pushed past what they take, things take a set or snap. ' +
+      'Springs: a Coil spring squeezes or stretches and pushes back; a Mainspring drives a gear train (select it while running to wind it); an Escapement lets a clock\'s train on one beat at a time (see the Spring clock example). A Block, Plate or Rod set to "Bends" springs back, and an imported 3D model can be a coil spring, spiral spring or bendy (its "Elastic" setting). Rubber band: select a part, Rubber band..., then click the two points; in the part\'s settings it can be made a Cotton string, Yarn or Fishing line instead (a pendulum\'s line: it goes slack, and breaks if pulled too hard). Pushed past what they take, things take a set or snap. The Household physics lab library (Libraries) has everyday things for experiments: marbles, a toy car, cans, sticks, clips, washers, CDs, track liners that slip or grip, a stopwatch, stands, ramps and curved tracks. ' +
       'ESP32s talk to each other with ESP-NOW (esp_now.h, by MAC address), and BluetoothSerial shows in the serial monitor marked [BT]. ' +
       'Bluetooth LE (ArduinoBLE.h, UNO R4 WiFi and ESP32s): the run panel is a phone: "Phone: connect", see the values, write the writable ones. The UNO R4 WiFi\'s 12 x 8 LED matrix shows what Arduino_LED_Matrix.h / ArduinoGraphics.h draw. A Speaker amp (MAX98357A) plays an ESP32\'s I2S sound (ESP_I2S.h or driver/i2s.h) through a Speaker. Batteries show how long a full charge lasts at the run\'s average draw (and say so when you press Stop); what a run uses stays used, and they lose a little on the shelf between sessions (set a battery\'s Charge to 100 for a fresh one; project settings > Battery time runs them down faster). A PS2 controller (library) is played with a game pad plugged into this PC, or the keyboard (arrows, 1-4, Q / E, Enter, I J K L). ' +
       'Flying: a Brushless motor + propeller on an ESC (servo signal from a board: 1000 us to arm, up to 2000 for full thrust); wired straight it turns clockwise, two phase wires swapped counter-clockwise, to suit its propeller. ' +

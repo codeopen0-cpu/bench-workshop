@@ -55,6 +55,37 @@ console.log(`starting its own dev server on ${URL_} ...`);
 const viteLog = openSync(join(here, 'examplecheck-vite.log'), 'w');
 const vite = spawn(process.platform === 'win32' ? 'npx.cmd' : 'npx', ['vite', '--port', String(VITE_PORT), '--strictPort'], { cwd: root, stdio: ['ignore', viteLog, viteLog], shell: process.platform === 'win32', env: { ...process.env, BENCH_STILL: '1' } });
 vite.on('exit', (code) => console.log(`  (its dev server stopped, code ${code}: see tools/examplecheck-vite.log)`));
+// Everything it starts is stopped when it ends, however it ends (an error, Ctrl+C, a crash): a
+// browser's helper processes too. (Killing only Edge's main process left its GPU and page processes
+// running, and a crash before the run left its dev server up: together they took all of a PC's CPU.)
+const started = [vite];
+const stopTree = (p) => {
+  if (!p?.pid || p.exitCode !== null) return;
+  try {
+    if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore' });
+    else p.kill('SIGKILL');
+  } catch { /* gone */ }
+};
+let stopped = false;
+let profileName = ''; // (its browser's own profile folder: every process of that browser names it)
+const stopAll = () => {
+  if (stopped) return;
+  stopped = true;
+  for (const p of started) stopTree(p);
+  // Edge's launcher starts the real browser as a process of its own and exits, so the tree above
+  // misses it: stop every Edge process that uses this run's profile (no other Edge is touched)
+  if (process.platform === 'win32' && profileName) {
+    spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+      `Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${profileName}*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`], { stdio: 'ignore' });
+    const left = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+      `@(Get-CimInstance Win32_Process -Filter "Name='msedge.exe'" | Where-Object { $_.CommandLine -like '*${profileName}*' } | Where-Object { Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue }).Count`], { encoding: 'utf8' });
+    console.log(`  (its browser's processes still running: ${String(left.stdout).trim() || '?'})`);
+  }
+};
+process.on('exit', stopAll);
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(sig, () => { stopAll(); process.exit(130); });
+process.on('uncaughtException', (e) => { console.error(e); stopAll(); process.exit(1); });
+process.on('unhandledRejection', (e) => { console.error(e); stopAll(); process.exit(1); });
 for (let i = 0; i < 60 && !(await up()); i++) await new Promise((r) => setTimeout(r, 1000));
 if (!(await up())) throw new Error(`its dev server did not start on port ${VITE_PORT}`);
 
@@ -62,6 +93,7 @@ if (!(await up())) throw new Error(`its dev server did not start on port ${VITE_
 const edge = process.env.EDGE || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', '/usr/bin/microsoft-edge', '/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => existsSync(p));
 if (!edge) throw new Error('no Edge or Chromium found: set EDGE=<path to one>');
 const profile = mkdtempSync(join(tmpdir(), 'bench-examples-'));
+profileName = profile.split(/[\\/]/).pop();
 const browser = spawn(edge, [
   `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
   '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows',
@@ -69,6 +101,8 @@ const browser = spawn(edge, [
   ...(flag('show') ? [] : ['--headless=new', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']),
   URL_,
 ], { stdio: 'ignore' });
+started.push(browser);
+browser.on('error', (e) => { console.error(`couldn't start the browser (${edge}): ${e.code ?? e.message}`); stopAll(); process.exit(1); });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** the page, through the browser's debugging port (connected again after the page crashes) */
@@ -167,10 +201,10 @@ try {
   }
 } finally {
   try { ws?.close(); } catch { /* */ }
-  browser.kill();
-  // (the server and everything it started: on Windows npx runs it under a shell)
-  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(vite.pid), '/T', '/F'], { stdio: 'ignore' });
-  else vite.kill();
+  // (the browser with all its helper processes, and the server with everything it started: on
+  //  Windows npx runs it under a shell)
+  stopAll();
+  console.log('  (its browser and dev server are closed)');
   setTimeout(() => { try { rmSync(profile, { recursive: true, force: true }); } catch { /* still locked */ } }, 1500);
 }
 console.log(`ran ${results.length} examples in ${((Date.now() - t0) / 1000).toFixed(0)} s`);

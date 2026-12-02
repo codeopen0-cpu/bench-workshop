@@ -1,6 +1,6 @@
 {
  "seconds": 8,
- "saved": "2026-11-30T22:50:11.808Z",
+ "saved": "2026-12-02T22:02:16.553Z",
  "results": [
   {
    "id": "app/Bluetooth face (UNO R4)",
@@ -905,6 +905,137 @@
    },
    "simSeconds": 7.999999999999866,
    "wallMs": 6611
+  },
+  {
+   "id": "household-lab/Marbles on the curved track",
+   "name": "Marbles on the curved track",
+   "opened": true,
+   "problems": [],
+   "warnings": [],
+   "errors": [],
+   "serial": {},
+   "lastLine": {},
+   "pieces": {
+    "Marble": {
+     "moved": 23,
+     "maxAway": 43.1,
+     "up": 0.99,
+     "fell": false
+    },
+    "Ping pong ball": {
+     "moved": 15.2,
+     "maxAway": 35.9,
+     "up": -0.54,
+     "fell": false
+    }
+   },
+   "simSeconds": 7.999999999999866,
+   "wallMs": 7552
+  },
+  {
+   "id": "household-lab/Pendulum and stopwatch",
+   "name": "Pendulum and stopwatch",
+   "opened": true,
+   "problems": [],
+   "warnings": [],
+   "errors": [],
+   "serial": {},
+   "lastLine": {},
+   "pieces": {
+    "Weight 50 g": {
+     "moved": 0.5,
+     "maxAway": 10.5,
+     "up": 0.97,
+     "fell": false
+    },
+    "Stopwatch": {
+     "moved": 0,
+     "maxAway": 0,
+     "up": 1,
+     "fell": false
+    }
+   },
+   "simSeconds": 7.999999999999866,
+   "wallMs": 8980
+  },
+  {
+   "id": "household-lab/Rolling race: hollow can vs solid cylinder",
+   "name": "Rolling race: hollow can vs solid cylinder",
+   "opened": true,
+   "problems": [],
+   "warnings": [],
+   "errors": [],
+   "serial": {},
+   "lastLine": {},
+   "pieces": {
+    "Empty can": {
+     "moved": 72.4,
+     "maxAway": 72.4,
+     "up": -0.64,
+     "fell": false
+    },
+    "Wooden cylinder": {
+     "moved": 73.4,
+     "maxAway": 73.7,
+     "up": -0.59,
+     "fell": false
+    }
+   },
+   "simSeconds": 7.999999999999866,
+   "wallMs": 7916
+  },
+  {
+   "id": "household-lab/Spinning disc with washers",
+   "name": "Spinning disc with washers",
+   "opened": true,
+   "problems": [],
+   "warnings": [],
+   "errors": [],
+   "serial": {},
+   "lastLine": {},
+   "pieces": {
+    "Spinning disc (disc)": {
+     "moved": 0,
+     "maxAway": 0,
+     "up": 1,
+     "fell": false,
+     "turns": true
+    }
+   },
+   "simSeconds": 7.999999999999866,
+   "wallMs": 7607
+  },
+  {
+   "id": "household-lab/Track liners: what slides farthest",
+   "name": "Track liners: what slides farthest",
+   "opened": true,
+   "problems": [],
+   "warnings": [],
+   "errors": [],
+   "serial": {},
+   "lastLine": {},
+   "pieces": {
+    "Block on wax paper": {
+     "moved": 49,
+     "maxAway": 49,
+     "up": 0.93,
+     "fell": false
+    },
+    "Block on foil": {
+     "moved": 44.3,
+     "maxAway": 44.3,
+     "up": 1,
+     "fell": false
+    },
+    "Block on felt": {
+     "moved": 0,
+     "maxAway": 0,
+     "up": 1,
+     "fell": false
+    }
+   },
+   "simSeconds": 7.999999999999866,
+   "wallMs": 8007
   },
   {
    "id": "ir-remote/Remote control an LED",

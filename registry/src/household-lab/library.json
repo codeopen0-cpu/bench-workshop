@@ -1,0 +1,4219 @@
+{
+ "format": "bench-library",
+ "formatVersion": 1,
+ "id": "household-lab",
+ "name": "Household physics lab",
+ "version": "1.0.0",
+ "author": "Bench Workshop",
+ "owner": "codeopen0-cpu",
+ "description": "Everyday things for physics experiments, at their real sizes and weights: boxes and tubes, marbles, ping pong balls, a toy car, a hollow can and a solid cylinder, sticks, clips, washers, nuts and coins, pendulum weights, CDs and jar lids, track liners that slip or grip (wax paper, foil, tape, felt), a stopwatch, and the stands, frames, ramps, curved tracks, straw-sleeve axles and carts to build with. Strings are the app's own: select a part, Rubber band..., then make it Cotton string, Yarn or Fishing line.",
+ "category": "Physics lab",
+ "needsApp": "0.17.4",
+ "code": "device.js",
+ "parts": [
+  {
+   "id": "shoebox",
+   "name": "Shoebox (open)",
+   "description": "An open shoebox, 33 x 12 x 20 cm of thin card (200 g): a bin to catch things, a crash wall, a stand to raise something, or turned over, a table. Its walls are solid; its inside is open.",
+   "swatch": "#b88a55",
+   "mass": 200,
+   "shape": [
+    {
+     "box": [
+      33,
+      0.3,
+      20
+     ],
+     "at": [
+      0,
+      0.15,
+      0
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      33,
+      12,
+      0.3
+     ],
+     "at": [
+      0,
+      6.0,
+      9.85
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      33,
+      12,
+      0.3
+     ],
+     "at": [
+      0,
+      6.0,
+      -9.85
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      0.3,
+      12,
+      19.4
+     ],
+     "at": [
+      16.35,
+      6.0,
+      0
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      0.3,
+      12,
+      19.4
+     ],
+     "at": [
+      -16.35,
+      6.0,
+      0
+     ],
+     "color": "#b88a55"
+    }
+   ]
+  },
+  {
+   "id": "shoebox-lid",
+   "name": "Shoebox lid",
+   "description": "A shoebox lid, 34 x 3 x 21 cm (70 g): a tray with low walls. A track to roll things along, a cart's body (glue axles in straw sleeves under it), or a box to catch marbles.",
+   "swatch": "#b88a55",
+   "mass": 70,
+   "shape": [
+    {
+     "box": [
+      34,
+      0.25,
+      21
+     ],
+     "at": [
+      0,
+      0.125,
+      0
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      34,
+      3,
+      0.25
+     ],
+     "at": [
+      0,
+      1.5,
+      10.375
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      34,
+      3,
+      0.25
+     ],
+     "at": [
+      0,
+      1.5,
+      -10.375
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      0.25,
+      3,
+      20.5
+     ],
+     "at": [
+      16.875,
+      1.5,
+      0
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      0.25,
+      3,
+      20.5
+     ],
+     "at": [
+      -16.875,
+      1.5,
+      0
+     ],
+     "color": "#b88a55"
+    }
+   ]
+  },
+  {
+   "id": "cereal-box",
+   "name": "Cereal box (empty)",
+   "description": "An empty cereal box, 19 x 29 x 7 cm (60 g): light and tall, so it tips easily. Good for domino falls, crash tests and cutting into ramps (or use Card stock).",
+   "swatch": "#e3b23c",
+   "mass": 60,
+   "shape": [
+    {
+     "box": [
+      19,
+      29,
+      7
+     ],
+     "at": [
+      0,
+      14.5,
+      0
+     ],
+     "color": "#e3b23c"
+    },
+    {
+     "box": [
+      15,
+      9,
+      0.02
+     ],
+     "at": [
+      0,
+      17,
+      3.51
+     ],
+     "color": "#c0392b",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "card-stock",
+   "name": "Card stock sheet",
+   "description": "A letter-size sheet of card stock, 21.6 x 27.9 cm, 0.3 mm (15 g). Lay it on a ramp to compare surfaces (it's a little slippery: grip 0.5), or glue it up as a wall.",
+   "swatch": "#f4f1e8",
+   "mass": 15,
+   "shape": [
+    {
+     "box": [
+      21.6,
+      0.04,
+      27.9
+     ],
+     "at": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#f4f1e8",
+     "grip": 0.5
+    }
+   ]
+  },
+  {
+   "id": "paper-towel-tube",
+   "name": "Paper towel tube",
+   "description": "An empty paper towel tube, 4.4 cm across and 26 cm long (8 g), lying down. It's hollow: a marble rolls through it (a tunnel, a chute), and it rolls itself like the hollow can.",
+   "swatch": "#b48a5a",
+   "mass": 8,
+   "shape": [
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      4.34,
+      0.0
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      0.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      4.2353,
+      0.6613
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      18.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      3.9313,
+      1.2579
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      36.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      3.4579,
+      1.7313
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      54.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      2.8613,
+      2.0353
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      72.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      2.2,
+      2.14
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      90.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      1.5387,
+      2.0353
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      108.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      0.9421,
+      1.7313
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      126.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      0.4687,
+      1.2579
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      144.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      0.1647,
+      0.6613
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      162.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      0.06,
+      0.0
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      180.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      0.1647,
+      -0.6613
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      198.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      0.4687,
+      -1.2579
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      216.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      0.9421,
+      -1.7313
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      234.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      1.5387,
+      -2.0353
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      252.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      2.2,
+      -2.14
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      270.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      2.8613,
+      -2.0353
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      288.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      3.4579,
+      -1.7313
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      306.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      3.9313,
+      -1.2579
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      324.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      26,
+      0.12,
+      0.7464
+     ],
+     "at": [
+      0,
+      4.2353,
+      -0.6613
+     ],
+     "color": "#b48a5a",
+     "rot": [
+      342.0,
+      0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "id": "cardboard-circle",
+   "name": "Cardboard circle (10 cm)",
+   "description": "A disc cut from a cereal box or corrugated card, 10 cm across (4 g): a wheel (glue it on an axle in a straw sleeve), a spinning disc, a pulley.",
+   "swatch": "#c9a26b",
+   "mass": 4,
+   "shape": [
+    {
+     "cyl": [
+      5,
+      0.3
+     ],
+     "at": [
+      0,
+      0.15,
+      0
+     ],
+     "color": "#c9a26b"
+    }
+   ]
+  },
+  {
+   "id": "marble",
+   "name": "Marble",
+   "description": "A glass marble, 1.6 cm (5 g): heavy for its size, rolls far, clacks off things (bounce 0.6).",
+   "swatch": "#3a9ad9",
+   "mass": 5,
+   "shape": [
+    {
+     "sphere": 0.8,
+     "at": [
+      0,
+      0.8,
+      0
+     ],
+     "color": "#3a9ad9",
+     "grip": 0.4,
+     "bounce": 0.6
+    }
+   ]
+  },
+  {
+   "id": "ping-pong-ball",
+   "name": "Ping pong ball",
+   "description": "A ping pong ball, 4 cm (2.7 g): light, bouncy (0.85), easily stopped by air and bumps. (The simulation turns it as a solid ball; a real one is a thin shell and rolls a little slower down a slope.)",
+   "swatch": "#f7f3e9",
+   "mass": 2.7,
+   "shape": [
+    {
+     "sphere": 2,
+     "at": [
+      0,
+      2,
+      0
+     ],
+     "color": "#f7f3e9",
+     "grip": 0.6,
+     "bounce": 0.85
+    }
+   ]
+  },
+  {
+   "id": "toy-car",
+   "name": "Toy car (die-cast)",
+   "description": "A die-cast toy car, 7.5 cm long (35 g), on four free wheels: roll it down a ramp, along a track, into things. Its wheels turn on thin axles with very little friction, as real ones do.",
+   "swatch": "#d63031",
+   "mass": 34,
+   "shape": [
+    {
+     "box": [
+      7.2,
+      1.3,
+      3.0
+     ],
+     "at": [
+      0,
+      1.25,
+      0
+     ],
+     "color": "#d63031"
+    },
+    {
+     "box": [
+      3.6,
+      1.0,
+      2.7
+     ],
+     "at": [
+      -0.4,
+      2.35,
+      0
+     ],
+     "color": "#d63031"
+    },
+    {
+     "box": [
+      3.4,
+      0.7,
+      2.75
+     ],
+     "at": [
+      -0.4,
+      2.35,
+      0
+     ],
+     "color": "#a9d6ea",
+     "collide": false
+    }
+   ],
+   "moving": [
+    {
+     "id": "w0",
+     "mass": 0.6,
+     "shape": [
+      {
+       "cyl": [
+        0.55,
+        0.45
+       ],
+       "at": [
+        2.3,
+        0.55,
+        1.75
+       ],
+       "color": "#222",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "grip": 1.0
+      },
+      {
+       "cyl": [
+        0.2475,
+        0.468
+       ],
+       "at": [
+        2.3,
+        0.55,
+        1.75
+       ],
+       "color": "#d9d9d9",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "collide": false
+      }
+     ],
+     "joint": {
+      "type": "turn",
+      "at": [
+       2.3,
+       0.55,
+       1.75
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "motor": "free",
+      "torque": 5e-05
+     }
+    },
+    {
+     "id": "w1",
+     "mass": 0.6,
+     "shape": [
+      {
+       "cyl": [
+        0.55,
+        0.45
+       ],
+       "at": [
+        2.3,
+        0.55,
+        -1.75
+       ],
+       "color": "#222",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "grip": 1.0
+      },
+      {
+       "cyl": [
+        0.2475,
+        0.468
+       ],
+       "at": [
+        2.3,
+        0.55,
+        -1.75
+       ],
+       "color": "#d9d9d9",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "collide": false
+      }
+     ],
+     "joint": {
+      "type": "turn",
+      "at": [
+       2.3,
+       0.55,
+       -1.75
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "motor": "free",
+      "torque": 5e-05
+     }
+    },
+    {
+     "id": "w2",
+     "mass": 0.6,
+     "shape": [
+      {
+       "cyl": [
+        0.55,
+        0.45
+       ],
+       "at": [
+        -2.3,
+        0.55,
+        1.75
+       ],
+       "color": "#222",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "grip": 1.0
+      },
+      {
+       "cyl": [
+        0.2475,
+        0.468
+       ],
+       "at": [
+        -2.3,
+        0.55,
+        1.75
+       ],
+       "color": "#d9d9d9",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "collide": false
+      }
+     ],
+     "joint": {
+      "type": "turn",
+      "at": [
+       -2.3,
+       0.55,
+       1.75
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "motor": "free",
+      "torque": 5e-05
+     }
+    },
+    {
+     "id": "w3",
+     "mass": 0.6,
+     "shape": [
+      {
+       "cyl": [
+        0.55,
+        0.45
+       ],
+       "at": [
+        -2.3,
+        0.55,
+        -1.75
+       ],
+       "color": "#222",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "grip": 1.0
+      },
+      {
+       "cyl": [
+        0.2475,
+        0.468
+       ],
+       "at": [
+        -2.3,
+        0.55,
+        -1.75
+       ],
+       "color": "#d9d9d9",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "collide": false
+      }
+     ],
+     "joint": {
+      "type": "turn",
+      "at": [
+       -2.3,
+       0.55,
+       -1.75
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "motor": "free",
+      "torque": 5e-05
+     }
+    }
+   ]
+  },
+  {
+   "id": "hollow-can",
+   "name": "Empty can (hollow)",
+   "description": "An empty food can with its ends on, 6.6 cm across and 10 cm long (50 g), lying on its side. Race it down a slope against the solid wooden cylinder: the hollow one is slower, whatever they weigh.",
+   "swatch": "#b8bcc2",
+   "mass": 50,
+   "shape": [
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      6.49,
+      0.0
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      0.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      6.3608,
+      0.8987
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      16.364,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      5.9836,
+      1.7246
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      32.727,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      5.389,
+      2.4108
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      49.091,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      4.6252,
+      2.9017
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      65.455,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      3.754,
+      3.1575
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      81.818,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      2.846,
+      3.1575
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      98.182,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      1.9748,
+      2.9017
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      114.545,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      1.211,
+      2.4108
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      130.909,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      0.6164,
+      1.7246
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      147.273,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      0.2392,
+      0.8987
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      163.636,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      0.11,
+      0.0
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      180.0,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      0.2392,
+      -0.8987
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      196.364,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      0.6164,
+      -1.7246
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      212.727,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      1.211,
+      -2.4108
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      229.091,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      1.9748,
+      -2.9017
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      245.455,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      2.846,
+      -3.1575
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      261.818,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      3.754,
+      -3.1575
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      278.182,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      4.6252,
+      -2.9017
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      294.545,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      5.389,
+      -2.4108
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      310.909,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      5.9836,
+      -1.7246
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      327.273,
+      0,
+      0
+     ]
+    },
+    {
+     "box": [
+      9.8,
+      0.06,
+      0.9932
+     ],
+     "at": [
+      0,
+      6.3608,
+      -0.8987
+     ],
+     "color": "#b8bcc2",
+     "rot": [
+      343.636,
+      0,
+      0
+     ]
+    },
+    {
+     "cyl": [
+      3.3,
+      0.1
+     ],
+     "at": [
+      4.95,
+      3.3,
+      0
+     ],
+     "color": "#a9adb3",
+     "rot": [
+      0,
+      0,
+      90
+     ]
+    },
+    {
+     "cyl": [
+      3.3,
+      0.1
+     ],
+     "at": [
+      -4.95,
+      3.3,
+      0
+     ],
+     "color": "#a9adb3",
+     "rot": [
+      0,
+      0,
+      90
+     ]
+    }
+   ]
+  },
+  {
+   "id": "wooden-cylinder",
+   "name": "Wooden cylinder (solid)",
+   "description": "A solid wooden cylinder the same size as the empty can (6.6 x 10 cm, 205 g), on its side. It rolls down a slope faster than the can: a solid one has its weight near the middle.",
+   "swatch": "#c98a4b",
+   "mass": 205,
+   "shape": [
+    {
+     "cyl": [
+      3.3,
+      10
+     ],
+     "at": [
+      0,
+      3.3,
+      0
+     ],
+     "color": "#c98a4b",
+     "rot": [
+      0,
+      0,
+      90
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pencil",
+   "name": "Pencil",
+   "description": "A wooden pencil, 19 cm (6 g), lying along X. A lever on a pivot, a roller, an axle, a pointer.",
+   "swatch": "#f1c40f",
+   "mass": 6,
+   "shape": [
+    {
+     "cyl": [
+      0.37,
+      19
+     ],
+     "at": [
+      0,
+      0.37,
+      0
+     ],
+     "color": "#f1c40f",
+     "rot": [
+      0,
+      0,
+      90
+     ]
+    }
+   ]
+  },
+  {
+   "id": "skewer",
+   "name": "Wooden skewer",
+   "description": "A bamboo skewer, 30 cm x 3 mm (1.5 g): an axle (in a drinking straw it turns freely), a light beam, a pointer.",
+   "swatch": "#e0c48c",
+   "mass": 1.5,
+   "shape": [
+    {
+     "cyl": [
+      0.15,
+      30
+     ],
+     "at": [
+      0,
+      0.15,
+      0
+     ],
+     "color": "#e0c48c",
+     "rot": [
+      0,
+      0,
+      90
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dowel-6",
+   "name": "Dowel, 6 mm",
+   "description": "A wooden dowel, 30 cm x 6 mm (5 g): a stiffer axle or post.",
+   "swatch": "#c98a4b",
+   "mass": 5,
+   "shape": [
+    {
+     "cyl": [
+      0.3,
+      30
+     ],
+     "at": [
+      0,
+      0.3,
+      0
+     ],
+     "color": "#c98a4b",
+     "rot": [
+      0,
+      0,
+      90
+     ]
+    }
+   ]
+  },
+  {
+   "id": "dowel-12",
+   "name": "Dowel, 12 mm",
+   "description": "A wooden dowel, 30 cm x 12 mm (20 g): an upright, a lever, a roller.",
+   "swatch": "#c98a4b",
+   "mass": 20,
+   "shape": [
+    {
+     "cyl": [
+      0.6,
+      30
+     ],
+     "at": [
+      0,
+      0.6,
+      0
+     ],
+     "color": "#c98a4b",
+     "rot": [
+      0,
+      0,
+      90
+     ]
+    }
+   ]
+  },
+  {
+   "id": "straw",
+   "name": "Drinking straw",
+   "description": "A plastic drinking straw, 20 cm x 6 mm (0.5 g): a sleeve for a skewer axle (see Axle in a straw sleeve), a light tube, a blow-dart for ping pong balls.",
+   "swatch": "#e74c3c",
+   "mass": 0.5,
+   "shape": [
+    {
+     "cyl": [
+      0.3,
+      20
+     ],
+     "at": [
+      0,
+      0.3,
+      0
+     ],
+     "color": "#e74c3c",
+     "rot": [
+      0,
+      0,
+      90
+     ],
+     "grip": 0.4
+    }
+   ]
+  },
+  {
+   "id": "binder-clip",
+   "name": "Binder clip (medium)",
+   "description": "A medium binder clip, 3.2 cm (7 g): clamps card to a stand, holds a string, adds a little weight.",
+   "swatch": "#1e1e1e",
+   "mass": 7,
+   "shape": [
+    {
+     "box": [
+      3.2,
+      1.0,
+      1.6
+     ],
+     "at": [
+      0,
+      0.5,
+      0
+     ],
+     "color": "#1e1e1e"
+    },
+    {
+     "box": [
+      0.08,
+      2.2,
+      1.4
+     ],
+     "at": [
+      1.3,
+      1.6,
+      0
+     ],
+     "color": "#c0c4c8",
+     "rot": [
+      0,
+      0,
+      -25
+     ],
+     "collide": false
+    },
+    {
+     "box": [
+      0.08,
+      2.2,
+      1.4
+     ],
+     "at": [
+      -1.3,
+      1.6,
+      0
+     ],
+     "color": "#c0c4c8",
+     "rot": [
+      0,
+      0,
+      25
+     ],
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "paper-clip",
+   "name": "Paper clip",
+   "description": "A steel paper clip, 3.3 cm (0.5 g): a tiny weight, a hook for a string, a pointer.",
+   "swatch": "#c0c4c8",
+   "mass": 0.5,
+   "shape": [
+    {
+     "box": [
+      3.3,
+      0.08,
+      0.9
+     ],
+     "at": [
+      0,
+      0.04,
+      0
+     ],
+     "color": "#c0c4c8",
+     "grip": 0.4
+    }
+   ]
+  },
+  {
+   "id": "clothespin",
+   "name": "Clothespin",
+   "description": "A wooden clothespin, 7.2 cm (5 g): clips a string to a stand, holds a card upright, a small block.",
+   "swatch": "#c98a4b",
+   "mass": 5,
+   "shape": [
+    {
+     "box": [
+      7.2,
+      0.45,
+      1.0
+     ],
+     "at": [
+      0,
+      0.225,
+      0
+     ],
+     "color": "#c98a4b"
+    },
+    {
+     "box": [
+      7.2,
+      0.45,
+      1.0
+     ],
+     "at": [
+      0,
+      0.75,
+      0
+     ],
+     "color": "#c98a4b"
+    },
+    {
+     "box": [
+      1.2,
+      0.12,
+      1.02
+     ],
+     "at": [
+      0.6,
+      0.5,
+      0
+     ],
+     "color": "#b0b4b8",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "washer",
+   "name": "Steel washer (1 in)",
+   "description": "A 1 inch steel fender washer (7 g): stack them as weights, glue them to a spinning disc's rim to change how hard it is to spin, hang them on a string.",
+   "swatch": "#9aa3ad",
+   "mass": 7,
+   "shape": [
+    {
+     "cyl": [
+      1.27,
+      0.15
+     ],
+     "at": [
+      0,
+      0.075,
+      0
+     ],
+     "color": "#9aa3ad"
+    },
+    {
+     "cyl": [
+      0.42,
+      0.16
+     ],
+     "at": [
+      0,
+      0.075,
+      0
+     ],
+     "color": "#2b2d33",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "hex-nut",
+   "name": "Hex nut (M10)",
+   "description": "A steel M10 nut (11 g): a small heavy weight, a pendulum bob, a counterweight.",
+   "swatch": "#9aa3ad",
+   "mass": 11,
+   "shape": [
+    {
+     "cyl": [
+      0.95,
+      0.8
+     ],
+     "at": [
+      0,
+      0.4,
+      0
+     ],
+     "color": "#9aa3ad"
+    },
+    {
+     "cyl": [
+      0.5,
+      0.82
+     ],
+     "at": [
+      0,
+      0.4,
+      0
+     ],
+     "color": "#2b2d33",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "coin-stack",
+   "name": "Coins taped together (5 quarters)",
+   "description": "Five US quarters taped into a stack (28 g): a handy known weight (each is 5.67 g).",
+   "swatch": "#c7cbd1",
+   "mass": 28.35,
+   "shape": [
+    {
+     "cyl": [
+      1.21,
+      0.875
+     ],
+     "at": [
+      0,
+      0.4375,
+      0
+     ],
+     "color": "#c7cbd1"
+    },
+    {
+     "cyl": [
+      1.215,
+      0.3
+     ],
+     "at": [
+      0,
+      0.44,
+      0
+     ],
+     "color": "#e8d9a6",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "pendulum-weight-20",
+   "name": "Pendulum weight (20 g)",
+   "description": "A 20 g brass weight with an eye on top for a string (a pendulum's bob, a hanging load). Hang it with a string: select the hook, Rubber band..., click the hook then the eye, and choose Cotton string or Fishing line. The eye is at its top centre.",
+   "swatch": "#c9a227",
+   "mass": 20,
+   "shape": [
+    {
+     "cyl": [
+      1.0,
+      0.749
+     ],
+     "at": [
+      0,
+      0.3745,
+      0
+     ],
+     "color": "#c9a227"
+    },
+    {
+     "box": [
+      0.12,
+      0.6,
+      0.7
+     ],
+     "at": [
+      0,
+      1.049,
+      0
+     ],
+     "color": "#8a6d1a",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "pendulum-weight-50",
+   "name": "Pendulum weight (50 g)",
+   "description": "A 50 g brass weight with an eye on top for a string (a pendulum's bob, a hanging load). Hang it with a string: select the hook, Rubber band..., click the hook then the eye, and choose Cotton string or Fishing line. The eye is at its top centre.",
+   "swatch": "#c9a227",
+   "mass": 50,
+   "shape": [
+    {
+     "cyl": [
+      1.0,
+      1.8724
+     ],
+     "at": [
+      0,
+      0.9362,
+      0
+     ],
+     "color": "#c9a227"
+    },
+    {
+     "box": [
+      0.12,
+      0.6,
+      0.7
+     ],
+     "at": [
+      0,
+      2.1724,
+      0
+     ],
+     "color": "#8a6d1a",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "pendulum-weight-100",
+   "name": "Pendulum weight (100 g)",
+   "description": "A 100 g brass weight with an eye on top for a string (a pendulum's bob, a hanging load). Hang it with a string: select the hook, Rubber band..., click the hook then the eye, and choose Cotton string or Fishing line. The eye is at its top centre.",
+   "swatch": "#c9a227",
+   "mass": 100,
+   "shape": [
+    {
+     "cyl": [
+      1.0,
+      3.7448
+     ],
+     "at": [
+      0,
+      1.8724,
+      0
+     ],
+     "color": "#c9a227"
+    },
+    {
+     "box": [
+      0.12,
+      0.6,
+      0.7
+     ],
+     "at": [
+      0,
+      4.0448,
+      0
+     ],
+     "color": "#8a6d1a",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "cd",
+   "name": "CD",
+   "description": "A compact disc, 12 cm across (16 g): a spinning disc (see the Spinning disc stand), a wheel, a smooth platform.",
+   "swatch": "#dfe6ee",
+   "mass": 16,
+   "shape": [
+    {
+     "cyl": [
+      6,
+      0.12
+     ],
+     "at": [
+      0,
+      0.06,
+      0
+     ],
+     "color": "#dfe6ee",
+     "grip": 0.4
+    },
+    {
+     "cyl": [
+      0.75,
+      0.13
+     ],
+     "at": [
+      0,
+      0.06,
+      0
+     ],
+     "color": "#5d6d7e",
+     "collide": false
+    },
+    {
+     "cyl": [
+      2.2,
+      0.125
+     ],
+     "at": [
+      0,
+      0.06,
+      0
+     ],
+     "color": "#b8c4d0",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "jar-lid",
+   "name": "Jar lid",
+   "description": "A metal jar lid, 7 cm across and 1 cm deep (15 g), lying top up: a wheel with its weight at the rim (glue it on an axle on its edge), a dish, a spinning top's body.",
+   "swatch": "#7f8c8d",
+   "mass": 15,
+   "shape": [
+    {
+     "cyl": [
+      3.5,
+      0.1
+     ],
+     "at": [
+      0,
+      0.95,
+      0
+     ],
+     "color": "#7f8c8d"
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      3.46,
+      0.5,
+      0.0
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -0.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      3.2907,
+      0.5,
+      1.0692
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -18.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      2.7992,
+      0.5,
+      2.0337
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -36.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      2.0337,
+      0.5,
+      2.7992
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -54.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      1.0692,
+      0.5,
+      3.2907
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -72.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      0.0,
+      0.5,
+      3.46
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -90.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      -1.0692,
+      0.5,
+      3.2907
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -108.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      -2.0337,
+      0.5,
+      2.7992
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -126.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      -2.7992,
+      0.5,
+      2.0337
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -144.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      -3.2907,
+      0.5,
+      1.0692
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -162.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      -3.46,
+      0.5,
+      0.0
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -180.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      -3.2907,
+      0.5,
+      -1.0692
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -198.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      -2.7992,
+      0.5,
+      -2.0337
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -216.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      -2.0337,
+      0.5,
+      -2.7992
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -234.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      -1.0692,
+      0.5,
+      -3.2907
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -252.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      -0.0,
+      0.5,
+      -3.46
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -270.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      1.0692,
+      0.5,
+      -3.2907
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -288.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      2.0337,
+      0.5,
+      -2.7992
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -306.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      2.7992,
+      0.5,
+      -2.0337
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -324.0,
+      0
+     ]
+    },
+    {
+     "box": [
+      0.08,
+      1.0,
+      1.1875
+     ],
+     "at": [
+      3.2907,
+      0.5,
+      -1.0692
+     ],
+     "color": "#7f8c8d",
+     "rot": [
+      0,
+      -342.0,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "id": "liner-wax-paper",
+   "name": "Track liner: wax paper",
+   "description": "A 40 x 6 cm strip of wax paper to lay in a ramp or track (grip 0.1): things slide on it almost freely. Compare it with the felt and foil strips.",
+   "swatch": "#f2efe4",
+   "mass": 2,
+   "shape": [
+    {
+     "box": [
+      40,
+      0.04,
+      6
+     ],
+     "at": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#f2efe4",
+     "grip": 0.1
+    }
+   ]
+  },
+  {
+   "id": "liner-foil",
+   "name": "Track liner: aluminium foil",
+   "description": "A 40 x 6 cm strip of kitchen foil (grip 0.35): smooth and slippery, but less than wax paper.",
+   "swatch": "#d5d8dc",
+   "mass": 3,
+   "shape": [
+    {
+     "box": [
+      40,
+      0.04,
+      6
+     ],
+     "at": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#d5d8dc",
+     "grip": 0.35
+    }
+   ]
+  },
+  {
+   "id": "liner-masking-tape",
+   "name": "Track liner: masking tape",
+   "description": "A 40 x 6 cm strip of masking tape, sticky side down (grip 0.8): papery and a little grippy.",
+   "swatch": "#efe3b8",
+   "mass": 3,
+   "shape": [
+    {
+     "box": [
+      40,
+      0.04,
+      6
+     ],
+     "at": [
+      0,
+      0.02,
+      0
+     ],
+     "color": "#efe3b8",
+     "grip": 0.8
+    }
+   ]
+  },
+  {
+   "id": "liner-felt",
+   "name": "Track liner: felt",
+   "description": "A 40 x 6 cm strip of craft felt (grip 1.0): soft and grippy: sliding things stop quickly, and it soaks up bounces.",
+   "swatch": "#2e86c1",
+   "mass": 8,
+   "shape": [
+    {
+     "box": [
+      40,
+      0.15,
+      6
+     ],
+     "at": [
+      0,
+      0.075,
+      0
+     ],
+     "color": "#2e86c1",
+     "grip": 1.0
+    }
+   ]
+  },
+  {
+   "id": "stopwatch",
+   "name": "Stopwatch",
+   "description": "A stopwatch that counts the simulation's own time (so it's right however fast the bench runs). Its buttons are in the run panel: Start/Stop, Lap (keeps the time and goes on: time ten swings of a pendulum) and Reset. Its status lists the laps. (The ruler is the toolbar's Ruler.)",
+   "swatch": "#2c3e50",
+   "mass": 60,
+   "shape": [
+    {
+     "box": [
+      5,
+      1.4,
+      6.5
+     ],
+     "at": [
+      0,
+      0.7,
+      0
+     ],
+     "color": "#2c3e50"
+    },
+    {
+     "cyl": [
+      0.45,
+      0.4
+     ],
+     "at": [
+      0,
+      0.7,
+      -3.4
+     ],
+     "color": "#bdc3c7",
+     "rot": [
+      90,
+      0,
+      0
+     ]
+    },
+    {
+     "screen": {
+      "id": "lcd",
+      "size": [
+       4.2,
+       1.6
+      ],
+      "px": [
+       8,
+       1
+      ],
+      "mode": "text",
+      "on": "#1b1b1b",
+      "bg": "#a9c3a1"
+     },
+     "at": [
+      0,
+      1.41,
+      0.9
+     ]
+    }
+   ],
+   "device": "stopwatch",
+   "controls": [
+    {
+     "id": "go",
+     "kind": "button",
+     "label": "Start / Stop"
+    },
+    {
+     "id": "lap",
+     "kind": "button",
+     "label": "Lap"
+    },
+    {
+     "id": "reset",
+     "kind": "button",
+     "label": "Reset"
+    }
+   ]
+  },
+  {
+   "id": "base-board",
+   "name": "Base board (plywood)",
+   "description": "A plywood board, 30 x 30 cm, 1.2 cm thick (700 g): a base to build on, or a wide ramp (prop one end up on support blocks).",
+   "swatch": "#d8b07a",
+   "mass": 700,
+   "shape": [
+    {
+     "box": [
+      30,
+      1.2,
+      30
+     ],
+     "at": [
+      0,
+      0.6,
+      0
+     ],
+     "color": "#d8b07a"
+    }
+   ]
+  },
+  {
+   "id": "support-block",
+   "name": "Support block (2x4 offcut)",
+   "description": "A 20 cm offcut of a 2x4 (8.9 x 3.8 cm, 340 g): stack them to prop up a ramp at the height you want, or as a solid stop.",
+   "swatch": "#e2c290",
+   "mass": 340,
+   "shape": [
+    {
+     "box": [
+      20,
+      3.8,
+      8.9
+     ],
+     "at": [
+      0,
+      1.9,
+      0
+     ],
+     "color": "#e2c290"
+    }
+   ]
+  },
+  {
+   "id": "pendulum-frame",
+   "name": "Pendulum frame",
+   "description": "A wooden frame: a base 30 x 20 cm, two uprights 40 cm tall and a crossbar with a hook in the middle underneath (900 g). Hang a weight from the hook on a string (Rubber band..., then make it a Cotton string or Fishing line). Pin it to the bench so it doesn't walk.",
+   "swatch": "#c98a4b",
+   "mass": 900,
+   "shape": [
+    {
+     "box": [
+      30,
+      1.5,
+      20
+     ],
+     "at": [
+      0,
+      0.75,
+      0
+     ],
+     "color": "#c98a4b"
+    },
+    {
+     "box": [
+      2,
+      40,
+      2
+     ],
+     "at": [
+      -13,
+      21.5,
+      0
+     ],
+     "color": "#c98a4b"
+    },
+    {
+     "box": [
+      2,
+      40,
+      2
+     ],
+     "at": [
+      13,
+      21.5,
+      0
+     ],
+     "color": "#c98a4b"
+    },
+    {
+     "box": [
+      28,
+      2,
+      2
+     ],
+     "at": [
+      0,
+      42.5,
+      0
+     ],
+     "color": "#c98a4b"
+    },
+    {
+     "box": [
+      0.25,
+      1.2,
+      0.25
+     ],
+     "at": [
+      0,
+      40.9,
+      0
+     ],
+     "color": "#7f8c8d",
+     "collide": false
+    },
+    {
+     "box": [
+      0.8,
+      0.25,
+      0.25
+     ],
+     "at": [
+      0.3,
+      40.4,
+      0
+     ],
+     "color": "#7f8c8d",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "ring-stand",
+   "name": "Support stand",
+   "description": "A lab-style stand: a heavy base (15 x 10 cm), a 40 cm upright and a 15 cm arm at the top with a hook at its end (650 g). For hanging a pendulum or a spring, holding a ramp's top end, or clipping a card to.",
+   "swatch": "#34495e",
+   "mass": 650,
+   "shape": [
+    {
+     "box": [
+      15,
+      1.2,
+      10
+     ],
+     "at": [
+      0,
+      0.6,
+      0
+     ],
+     "color": "#34495e"
+    },
+    {
+     "cyl": [
+      0.6,
+      40
+     ],
+     "at": [
+      -5,
+      21.2,
+      0
+     ],
+     "color": "#bdc3c7"
+    },
+    {
+     "cyl": [
+      0.5,
+      15
+     ],
+     "at": [
+      2,
+      40.5,
+      0
+     ],
+     "color": "#bdc3c7",
+     "rot": [
+      0,
+      0,
+      90
+     ]
+    },
+    {
+     "box": [
+      0.25,
+      1.2,
+      0.25
+     ],
+     "at": [
+      9.2,
+      39.4,
+      0
+     ],
+     "color": "#7f8c8d",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "cup-hook",
+   "name": "Cup hook",
+   "description": "A small screw-in cup hook (3 g): glue it to a frame, a box or a board, and tie a string to it (Rubber band..., from the hook's tip).",
+   "swatch": "#d4ac0d",
+   "mass": 3,
+   "shape": [
+    {
+     "cyl": [
+      0.25,
+      0.3
+     ],
+     "at": [
+      0,
+      0.15,
+      0
+     ],
+     "color": "#d4ac0d"
+    },
+    {
+     "cyl": [
+      0.07,
+      1.2
+     ],
+     "at": [
+      0,
+      0.9,
+      0
+     ],
+     "color": "#d4ac0d",
+     "collide": false
+    },
+    {
+     "box": [
+      0.6,
+      0.12,
+      0.12
+     ],
+     "at": [
+      0.25,
+      1.5,
+      0
+     ],
+     "color": "#d4ac0d",
+     "collide": false
+    },
+    {
+     "cyl": [
+      0.07,
+      0.4
+     ],
+     "at": [
+      0.55,
+      1.35,
+      0
+     ],
+     "color": "#d4ac0d",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "anchor",
+   "name": "Anchor weight",
+   "description": "A heavy steel block with an eye on top (5 x 3 x 5 cm, 600 g): an anchor point that stays put, to tie strings and bands to, or a heavy load.",
+   "swatch": "#5d6d7e",
+   "mass": 600,
+   "shape": [
+    {
+     "box": [
+      5,
+      3,
+      5
+     ],
+     "at": [
+      0,
+      1.5,
+      0
+     ],
+     "color": "#5d6d7e"
+    },
+    {
+     "box": [
+      0.25,
+      1.0,
+      1.0
+     ],
+     "at": [
+      0,
+      3.5,
+      0
+     ],
+     "color": "#7f8c8d",
+     "collide": false
+    }
+   ]
+  },
+  {
+   "id": "straight-ramp",
+   "name": "Straight ramp (60 cm)",
+   "description": "A straight card track, 60 cm long and 6 cm wide inside, with 1.5 cm side rails (60 g). Prop one end on support blocks or a stand, or tilt it with the turn arrows and pin it. Lay a track liner in it to change its surface.",
+   "swatch": "#c9a26b",
+   "mass": 60,
+   "shape": [
+    {
+     "box": [
+      60,
+      0.3,
+      6.6
+     ],
+     "at": [
+      0,
+      0.15,
+      0
+     ],
+     "color": "#c9a26b"
+    },
+    {
+     "box": [
+      60,
+      1.5,
+      0.3
+     ],
+     "at": [
+      0,
+      1.05,
+      3.15
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      60,
+      1.5,
+      0.3
+     ],
+     "at": [
+      0,
+      1.05,
+      -3.15
+     ],
+     "color": "#b88a55"
+    }
+   ]
+  },
+  {
+   "id": "curved-track",
+   "name": "Curved track (quarter circle)",
+   "description": "A card track bent into a quarter circle of 30 cm radius, 6 cm wide with rails (90 g): flat at its start (x = 0), curving up to vertical at x = 30. Turn it round to drop things down it from the top, or roll a marble up it and watch it come back.",
+   "swatch": "#c9a26b",
+   "mass": 90,
+   "shape": [
+    {
+     "box": [
+      6.1261,
+      0.3,
+      6.6
+     ],
+     "at": [
+      2.9552,
+      -0.0048,
+      0
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      0,
+      5.625
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      2.867,
+      0.8908,
+      3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      5.625
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      2.867,
+      0.8908,
+      -3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      5.625
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      0.3,
+      6.6
+     ],
+     "at": [
+      8.7521,
+      1.1482,
+      0
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      0,
+      16.875
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      8.4908,
+      2.0095,
+      3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      16.875
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      8.4908,
+      2.0095,
+      -3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      16.875
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      0.3,
+      6.6
+     ],
+     "at": [
+      14.2126,
+      3.4101,
+      0
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      0,
+      28.125
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      13.7884,
+      4.2038,
+      3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      28.125
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      13.7884,
+      4.2038,
+      -3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      28.125
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      0.3,
+      6.6
+     ],
+     "at": [
+      19.127,
+      6.6937,
+      0
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      0,
+      39.375
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      18.556,
+      7.3894,
+      3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      39.375
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      18.556,
+      7.3894,
+      -3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      39.375
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      0.3,
+      6.6
+     ],
+     "at": [
+      23.3063,
+      10.873,
+      0
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      0,
+      50.625
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      22.6106,
+      11.444,
+      3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      50.625
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      22.6106,
+      11.444,
+      -3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      50.625
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      0.3,
+      6.6
+     ],
+     "at": [
+      26.5899,
+      15.7874,
+      0
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      0,
+      61.875
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      25.7962,
+      16.2116,
+      3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      61.875
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      25.7962,
+      16.2116,
+      -3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      61.875
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      0.3,
+      6.6
+     ],
+     "at": [
+      28.8518,
+      21.2479,
+      0
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      0,
+      73.125
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      27.9905,
+      21.5092,
+      3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      73.125
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      27.9905,
+      21.5092,
+      -3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      73.125
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      0.3,
+      6.6
+     ],
+     "at": [
+      30.0048,
+      27.0448,
+      0
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      0,
+      84.375
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      29.1092,
+      27.133,
+      3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      84.375
+     ]
+    },
+    {
+     "box": [
+      6.1261,
+      1.5,
+      0.3
+     ],
+     "at": [
+      29.1092,
+      27.133,
+      -3.15
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      0,
+      84.375
+     ]
+    }
+   ]
+  },
+  {
+   "id": "curved-track-turn",
+   "name": "Curved track (90 degree turn)",
+   "description": "A flat card track turning a quarter circle of 20 cm radius, 6 cm wide with rails (70 g): from heading along +x at its start to +z at its end. Put it after a ramp: a fast marble climbs the outside rail.",
+   "swatch": "#c9a26b",
+   "mass": 70,
+   "shape": [
+    {
+     "box": [
+      4.0841,
+      0.3,
+      6.6
+     ],
+     "at": [
+      1.9603,
+      0.15,
+      0.0963
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      -5.625,
+      0
+     ]
+    },
+    {
+     "box": [
+      3.4408,
+      1.5,
+      0.3
+     ],
+     "at": [
+      1.6516,
+      1.05,
+      3.2311
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -5.625,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.7273,
+      1.5,
+      0.3
+     ],
+     "at": [
+      2.2691,
+      1.05,
+      -3.0385
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -5.625,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.0841,
+      0.3,
+      6.6
+     ],
+     "at": [
+      5.8057,
+      0.15,
+      0.8612
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      -16.875,
+      0
+     ]
+    },
+    {
+     "box": [
+      3.4408,
+      1.5,
+      0.3
+     ],
+     "at": [
+      4.8913,
+      1.05,
+      3.8756
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -16.875,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.7273,
+      1.5,
+      0.3
+     ],
+     "at": [
+      6.7201,
+      1.05,
+      -2.1532
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -16.875,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.0841,
+      0.3,
+      6.6
+     ],
+     "at": [
+      9.4279,
+      0.15,
+      2.3616
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      -28.125,
+      0
+     ]
+    },
+    {
+     "box": [
+      3.4408,
+      1.5,
+      0.3
+     ],
+     "at": [
+      7.943,
+      1.05,
+      5.1396
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -28.125,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.7273,
+      1.5,
+      0.3
+     ],
+     "at": [
+      10.9128,
+      1.05,
+      -0.4165
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -28.125,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.0841,
+      0.3,
+      6.6
+     ],
+     "at": [
+      12.6879,
+      0.15,
+      4.5398
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      -39.375,
+      0
+     ]
+    },
+    {
+     "box": [
+      3.4408,
+      1.5,
+      0.3
+     ],
+     "at": [
+      10.6895,
+      1.05,
+      6.9748
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -39.375,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.7273,
+      1.5,
+      0.3
+     ],
+     "at": [
+      14.6862,
+      1.05,
+      2.1048
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -39.375,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.0841,
+      0.3,
+      6.6
+     ],
+     "at": [
+      15.4602,
+      0.15,
+      7.3121
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      -50.625,
+      0
+     ]
+    },
+    {
+     "box": [
+      3.4408,
+      1.5,
+      0.3
+     ],
+     "at": [
+      13.0252,
+      1.05,
+      9.3105
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -50.625,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.7273,
+      1.5,
+      0.3
+     ],
+     "at": [
+      17.8952,
+      1.05,
+      5.3138
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -50.625,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.0841,
+      0.3,
+      6.6
+     ],
+     "at": [
+      17.6384,
+      0.15,
+      10.5721
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      -61.875,
+      0
+     ]
+    },
+    {
+     "box": [
+      3.4408,
+      1.5,
+      0.3
+     ],
+     "at": [
+      14.8604,
+      1.05,
+      12.057
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -61.875,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.7273,
+      1.5,
+      0.3
+     ],
+     "at": [
+      20.4165,
+      1.05,
+      9.0872
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -61.875,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.0841,
+      0.3,
+      6.6
+     ],
+     "at": [
+      19.1388,
+      0.15,
+      14.1943
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      -73.125,
+      0
+     ]
+    },
+    {
+     "box": [
+      3.4408,
+      1.5,
+      0.3
+     ],
+     "at": [
+      16.1244,
+      1.05,
+      15.1087
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -73.125,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.7273,
+      1.5,
+      0.3
+     ],
+     "at": [
+      22.1532,
+      1.05,
+      13.2799
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -73.125,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.0841,
+      0.3,
+      6.6
+     ],
+     "at": [
+      19.9037,
+      0.15,
+      18.0397
+     ],
+     "color": "#c9a26b",
+     "rot": [
+      0,
+      -84.375,
+      0
+     ]
+    },
+    {
+     "box": [
+      3.4408,
+      1.5,
+      0.3
+     ],
+     "at": [
+      16.7689,
+      1.05,
+      18.3484
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -84.375,
+      0
+     ]
+    },
+    {
+     "box": [
+      4.7273,
+      1.5,
+      0.3
+     ],
+     "at": [
+      23.0385,
+      1.05,
+      17.7309
+     ],
+     "color": "#b88a55",
+     "rot": [
+      0,
+      -84.375,
+      0
+     ]
+    }
+   ]
+  },
+  {
+   "id": "straw-axle",
+   "name": "Axle in a straw sleeve",
+   "description": "A wooden skewer (the axle, 12 cm) turning freely inside a 8 cm piece of drinking straw (the sleeve), across z. Glue the straw to a cart or a stand, and wheels (cardboard circles, CDs, jar lids, bottle caps) on the skewer's ends: it turns with only the straw's light rub.",
+   "swatch": "#e74c3c",
+   "mass": 2,
+   "shape": [
+    {
+     "cyl": [
+      0.32,
+      8
+     ],
+     "at": [
+      0,
+      0.32,
+      0
+     ],
+     "color": "#e74c3c",
+     "rot": [
+      90,
+      0,
+      0
+     ]
+    }
+   ],
+   "moving": [
+    {
+     "id": "axle",
+     "mass": 0.6,
+     "shape": [
+      {
+       "cyl": [
+        0.15,
+        12
+       ],
+       "at": [
+        0,
+        0.32,
+        0
+       ],
+       "color": "#e0c48c",
+       "rot": [
+        90,
+        0,
+        0
+       ]
+      }
+     ],
+     "joint": {
+      "type": "turn",
+      "at": [
+       0,
+       0.32,
+       0
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "motor": "free",
+      "torque": 0.002
+     }
+    }
+   ]
+  },
+  {
+   "id": "cardboard-cart",
+   "name": "Cardboard cart",
+   "description": "A shoebox lid on four bottle-cap wheels (3 cm), each on a skewer axle in a straw sleeve (90 g): a cart to roll down ramps, load with weights, or crash. Glue things into it.",
+   "swatch": "#b88a55",
+   "mass": 85,
+   "shape": [
+    {
+     "box": [
+      34,
+      0.25,
+      21
+     ],
+     "at": [
+      0,
+      1.6,
+      0
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      34,
+      3,
+      0.25
+     ],
+     "at": [
+      0,
+      3.0,
+      10.4
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      34,
+      3,
+      0.25
+     ],
+     "at": [
+      0,
+      3.0,
+      -10.4
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      0.25,
+      3,
+      21
+     ],
+     "at": [
+      16.9,
+      3.0,
+      0
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "box": [
+      0.25,
+      3,
+      21
+     ],
+     "at": [
+      -16.9,
+      3.0,
+      0
+     ],
+     "color": "#b88a55"
+    },
+    {
+     "cyl": [
+      0.32,
+      22
+     ],
+     "at": [
+      12,
+      1.5,
+      0
+     ],
+     "color": "#e74c3c",
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "collide": false
+    },
+    {
+     "cyl": [
+      0.32,
+      22
+     ],
+     "at": [
+      -12,
+      1.5,
+      0
+     ],
+     "color": "#e74c3c",
+     "rot": [
+      90,
+      0,
+      0
+     ],
+     "collide": false
+    }
+   ],
+   "moving": [
+    {
+     "id": "w0",
+     "mass": 2,
+     "shape": [
+      {
+       "cyl": [
+        1.5,
+        1.2
+       ],
+       "at": [
+        12,
+        1.5,
+        11.4
+       ],
+       "color": "#ecf0f1",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "grip": 0.8
+      },
+      {
+       "cyl": [
+        0.675,
+        1.248
+       ],
+       "at": [
+        12,
+        1.5,
+        11.4
+       ],
+       "color": "#d9d9d9",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "collide": false
+      }
+     ],
+     "joint": {
+      "type": "turn",
+      "at": [
+       12,
+       1.5,
+       11.4
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "motor": "free",
+      "torque": 0.002
+     }
+    },
+    {
+     "id": "w1",
+     "mass": 2,
+     "shape": [
+      {
+       "cyl": [
+        1.5,
+        1.2
+       ],
+       "at": [
+        12,
+        1.5,
+        -11.4
+       ],
+       "color": "#ecf0f1",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "grip": 0.8
+      },
+      {
+       "cyl": [
+        0.675,
+        1.248
+       ],
+       "at": [
+        12,
+        1.5,
+        -11.4
+       ],
+       "color": "#d9d9d9",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "collide": false
+      }
+     ],
+     "joint": {
+      "type": "turn",
+      "at": [
+       12,
+       1.5,
+       -11.4
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "motor": "free",
+      "torque": 0.002
+     }
+    },
+    {
+     "id": "w2",
+     "mass": 2,
+     "shape": [
+      {
+       "cyl": [
+        1.5,
+        1.2
+       ],
+       "at": [
+        -12,
+        1.5,
+        11.4
+       ],
+       "color": "#ecf0f1",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "grip": 0.8
+      },
+      {
+       "cyl": [
+        0.675,
+        1.248
+       ],
+       "at": [
+        -12,
+        1.5,
+        11.4
+       ],
+       "color": "#d9d9d9",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "collide": false
+      }
+     ],
+     "joint": {
+      "type": "turn",
+      "at": [
+       -12,
+       1.5,
+       11.4
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "motor": "free",
+      "torque": 0.002
+     }
+    },
+    {
+     "id": "w3",
+     "mass": 2,
+     "shape": [
+      {
+       "cyl": [
+        1.5,
+        1.2
+       ],
+       "at": [
+        -12,
+        1.5,
+        -11.4
+       ],
+       "color": "#ecf0f1",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "grip": 0.8
+      },
+      {
+       "cyl": [
+        0.675,
+        1.248
+       ],
+       "at": [
+        -12,
+        1.5,
+        -11.4
+       ],
+       "color": "#d9d9d9",
+       "rot": [
+        90,
+        0,
+        0
+       ],
+       "collide": false
+      }
+     ],
+     "joint": {
+      "type": "turn",
+      "at": [
+       -12,
+       1.5,
+       -11.4
+      ],
+      "axis": [
+       0,
+       0,
+       1
+      ],
+      "motor": "free",
+      "torque": 0.002
+     }
+    }
+   ]
+  },
+  {
+   "id": "spinning-disc",
+   "name": "Spinning disc stand",
+   "description": "A CD spinning flat on a skewer in a straw sleeve, on a wooden base (the disc 16 g). Grab its edge and fling it round; glue washers, nuts or coins on it (at the rim they make it much harder to start and stop than at the middle) and compare.",
+   "swatch": "#c98a4b",
+   "mass": 120,
+   "shape": [
+    {
+     "box": [
+      10,
+      1.5,
+      10
+     ],
+     "at": [
+      0,
+      0.75,
+      0
+     ],
+     "color": "#c98a4b"
+    },
+    {
+     "cyl": [
+      0.35,
+      5
+     ],
+     "at": [
+      0,
+      4,
+      0
+     ],
+     "color": "#e74c3c"
+    }
+   ],
+   "moving": [
+    {
+     "id": "disc",
+     "mass": 16,
+     "shape": [
+      {
+       "cyl": [
+        6,
+        0.12
+       ],
+       "at": [
+        0,
+        6.8,
+        0
+       ],
+       "color": "#dfe6ee",
+       "grip": 0.4
+      },
+      {
+       "cyl": [
+        2.2,
+        0.125
+       ],
+       "at": [
+        0,
+        6.8,
+        0
+       ],
+       "color": "#b8c4d0",
+       "collide": false
+      },
+      {
+       "cyl": [
+        0.15,
+        3
+       ],
+       "at": [
+        0,
+        6.0,
+        0
+       ],
+       "color": "#e0c48c",
+       "collide": false
+      }
+     ],
+     "joint": {
+      "type": "turn",
+      "at": [
+       0,
+       6.5,
+       0
+      ],
+      "axis": [
+       0,
+       1,
+       0
+      ],
+      "motor": "free",
+      "torque": 0.002
+     }
+    }
+   ]
+  }
+ ],
+ "examples": [
+  {
+   "name": "Pendulum and stopwatch",
+   "description": "A 50 g weight on a 30 cm cotton string, swinging from the frame's hook. Press Run, then time 10 swings with the stopwatch (Start, then Lap at each return). A pendulum's swing depends on its length, not its weight: swap the bob and see.",
+   "file": "examples/pendulum.bench"
+  },
+  {
+   "name": "Track liners: what slides farthest",
+   "description": "Three ramps at the same slope, lined with wax paper, foil and felt, each with the same wooden block at the top. Press Run: one slides off, one creeps, one stays.",
+   "file": "examples/liners.bench"
+  },
+  {
+   "name": "Rolling race: hollow can vs solid cylinder",
+   "description": "The same size, different insides, side by side at the top of a slope. Press Run: the solid one wins, as it always does, whatever they weigh.",
+   "file": "examples/rolling-race.bench"
+  },
+  {
+   "name": "Marbles on the curved track",
+   "description": "A marble and a ping pong ball let go high on a quarter-circle track: they roll down, across, and back up the other way. Press Run.",
+   "file": "examples/curved-track.bench"
+  },
+  {
+   "name": "Spinning disc with washers",
+   "description": "A CD on a spinning stand with four washers glued at its rim. Press Run and fling it round by its edge with the hand; then move the washers to the middle and try again.",
+   "file": "examples/spinning-disc.bench"
+  }
+ ]
+}

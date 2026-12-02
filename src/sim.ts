@@ -374,6 +374,8 @@ export class Sim {
         .setFriction(c.friction ?? 0.7)
         .setRestitution(c.restitution ?? 0.1);
       if (c.frictionMin) cd.setFrictionCombineRule(R.CoefficientCombineRule.Min);
+      if (c.frictionMax) cd.setFrictionCombineRule(R.CoefficientCombineRule.Max);
+      if (c.bounceMax) cd.setRestitutionCombineRule(R.CoefficientCombineRule.Max);
       const col = this.world.createCollider(cd, rb);
       list.push(col);
       this.colliderOwner.set(col.handle, m.view.inst.uid);

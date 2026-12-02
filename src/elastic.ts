@@ -57,7 +57,21 @@ export interface BandDef {
   width: number; // mm
   thick: number; // mm
   color?: string;
+  /** what it is (BAND_KINDS): a rubber band (the default), or a string that hardly stretches */
+  kind?: string;
 }
+/** What a band can be. Rubber: two strands of E ~1.5 MPa rubber, stiffening near its limit, snaps
+ *  past 8x its length. The strings are single lines that pull only (slack when pushed, as a real
+ *  string goes), stretch a little (EA: the pull that would double their length, N) and break at a
+ *  pull (N): cotton string ~60 N at 5 % stretch, yarn ~25 N at 25 %, 10 lb fishing line ~45 N at
+ *  20 %. (Their stiffness is capped by what the step can hold on light ends, as a rubber band's.) */
+export const BAND_KINDS: Record<string, { label: string; color: string; dia?: number; EA?: number; breakN?: number }> = {
+  rubber: { label: 'Rubber band', color: '#c8553d' },
+  string: { label: 'Cotton string', color: '#e9e2cc', dia: 1.5, EA: 1200, breakN: 60 },
+  yarn: { label: 'Yarn', color: '#8e5bb5', dia: 3, EA: 100, breakN: 25 },
+  fishing: { label: 'Fishing line', color: '#bfe3ee', dia: 0.35, EA: 225, breakN: 45 },
+};
+const kindOf = (b: BandDef) => BAND_KINDS[b.kind ?? 'rubber'] ?? BAND_KINDS.rubber;
 interface BandState {
   def: BandDef;
   ga: Group;
@@ -135,8 +149,17 @@ export function placeBand(m: THREE.Mesh, a: THREE.Vector3, b: THREE.Vector3, wid
   const thin = 1 / Math.sqrt(1 + Math.max(0, stretch));
   m.scale.set((widthMm / 10) * thin * 2.2, (thickMm / 10) * thin, d);
 }
-/** a rubber band's stiffness (two strands), g/s^2: E of rubber ~1.5 MPa */
-export const bandK = (b: BandDef) => (2 * 1.5e7 * (b.width / 10) * (b.thick / 10)) / Math.max(0.5, b.rest);
+/** a band's stiffness, g/s^2: a rubber band's two strands of E ~1.5 MPa rubber, or a string's EA */
+export const bandK = (b: BandDef) => {
+  const k = kindOf(b);
+  if (k.EA) return (k.EA * 1e5) / Math.max(0.5, b.rest);
+  return (2 * 1.5e7 * (b.width / 10) * (b.thick / 10)) / Math.max(0.5, b.rest);
+};
+/** how thick to draw it (mm): a string is round, a rubber band flat */
+export const bandLook = (b: BandDef) => {
+  const k = kindOf(b);
+  return k.dia ? { w: k.dia / 2.2, t: k.dia } : { w: b.width, t: b.thick };
+};
 
 export class ElasticSim {
   springs: SpringState[] = [];
@@ -434,7 +457,7 @@ export class ElasticSim {
     const la = new THREE.Vector3(...def.a.at).applyQuaternion(ma.offRot).add(ma.offPos);
     const lb = new THREE.Vector3(...def.b.at).applyQuaternion(mb.offRot).add(mb.offPos);
     this.bands.push({ def, ga, gb, la, lb, k: bandK(def), broken: false, stretch: 0, force: 0, peak: 0 });
-    console.info(`[elastic] rubber band ${def.id}: ${def.rest.toFixed(1)} cm unstretched, ${(bandK(def) / 1e5).toFixed(2)} N/cm`);
+    console.info(`[elastic] ${kindOf(def).label.toLowerCase()} ${def.id}: ${def.rest.toFixed(1)} cm unstretched, ${(bandK(def) / 1e5).toFixed(2)} N/cm`);
     return true;
   }
   /** a rubber band that is tight pulls its two ends together (it never pushes) */
@@ -447,7 +470,8 @@ export class ElasticSim {
     b.stretch = d - b.def.rest;
     if (b.stretch <= 0) { b.force = 0; return; }
     const strain = b.stretch / b.def.rest;
-    if (strain > 7) {
+    const kind = kindOf(b.def);
+    if (!kind.EA && strain > 7) {
       b.broken = true;
       this.log(`rubber band ${b.def.id} snapped: stretched to ${(strain + 1).toFixed(1)}x its length`, 'bad');
       return;
@@ -460,10 +484,17 @@ export class ElasticSim {
     const m = ma === Infinity ? mb : mb === Infinity ? ma : (ma * mb) / (ma + mb);
     // (rubber stiffens as it nears its limit; and the step can only take so stiff a pull on light
     //  ends: past that it is held to what stays steady)
-    const k = Math.min(b.k * (1 + 0.04 * strain * strain), m * 150 * 150);
+    const k = Math.min(b.k * (kind.EA ? 1 : 1 + 0.04 * strain * strain), m * 150 * 150);
     const c = 2 * 0.15 * Math.sqrt(k * m);
     const f = Math.max(0, k * b.stretch + c * opening);
     b.force = f / 1e5;
+    // (a string breaks at a pull, jerks included: a weight dropped on a slack line can snap it)
+    if (kind.breakN && b.force > kind.breakN) {
+      b.broken = true;
+      this.log(`${kind.label.toLowerCase()} ${b.def.id} broke: pulled with ${b.force.toFixed(0)} N (it takes about ${kind.breakN} N)`, 'bad');
+      b.force = 0;
+      return;
+    }
     b.peak = Math.max(b.peak, b.force);
     // a taut band twisting: rubber turns its twist into heat, so a weight spinning on it slows down
     // (most of its spin gone in a second or so) instead of spinning on and on

@@ -74,7 +74,12 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   balance wheel) that lets the train on half a tooth a beat: the Spring clock example has a seconds
   hand. Blocks, plates and rods can be made bendy (a steel ruler, a PETG flexure, a TPU strip), and
   an imported 3D model can be a coil spring, a spiral spring or bendy, its wire and coils worked out
-  from the model. Rubber bands go between any two points; pushed too far, things take a set or snap.
+  from the model. Rubber bands go between any two points, and can be made cotton string, yarn or
+  fishing line (slack when pushed, breaking when pulled too hard); pushed too far, things take a set
+  or snap. The **Household physics lab** library has everyday things at their real sizes and
+  weights for experiments: marbles, ping pong balls, a toy car, a hollow can and a solid cylinder,
+  sticks, clips, washers and coins, CDs, track liners that slip or grip, a stopwatch, stands,
+  frames, ramps, curved tracks, straw-sleeve axles and a cart.
 - **Batteries that run down:** what a run uses is gone at the next run, and they lose charge on the
   shelf between sessions (NiMH fast, lithium hardly). Battery time (project settings) speeds it up to
   watch a pack go flat.

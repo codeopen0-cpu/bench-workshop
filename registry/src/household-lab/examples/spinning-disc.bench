@@ -1,0 +1,113 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Spinning disc with washers",
+ "parts": [
+  {
+   "uid": "stand",
+   "type": "household-lab/spinning-disc",
+   "name": "Spinning disc",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "w0",
+   "type": "household-lab/washer",
+   "name": "Washer 1",
+   "params": {},
+   "parent": {
+    "uid": "stand",
+    "body": "disc"
+   },
+   "pos": [
+    4.6,
+    6.859999999999999,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "w1",
+   "type": "household-lab/washer",
+   "name": "Washer 2",
+   "params": {},
+   "parent": {
+    "uid": "stand",
+    "body": "disc"
+   },
+   "pos": [
+    0.0,
+    6.859999999999999,
+    4.6
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "w2",
+   "type": "household-lab/washer",
+   "name": "Washer 3",
+   "params": {},
+   "parent": {
+    "uid": "stand",
+    "body": "disc"
+   },
+   "pos": [
+    -4.6,
+    6.859999999999999,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "w3",
+   "type": "household-lab/washer",
+   "name": "Washer 4",
+   "params": {},
+   "parent": {
+    "uid": "stand",
+    "body": "disc"
+   },
+   "pos": [
+    -0.0,
+    6.859999999999999,
+    -4.6
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": []
+}

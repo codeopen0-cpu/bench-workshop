@@ -37,6 +37,13 @@ export interface LibShapeItem {
   rot?: V3; // degrees, XYZ
   color?: string;
   collide?: boolean; // part of its physical shape (default: yes for box / cyl / sphere / hull)
+  /** how grippy its surface is (friction coefficient, 0 to 2; default 0.7, wood-ish). Below 0.7 it
+   *  is the slippery one in a contact (wax paper: 0.1), above it the grippy one (felt: 1.0): its own
+   *  number decides against an ordinary surface. Needs app 0.17.4. */
+  grip?: number;
+  /** how bouncy (0 dead to 1 springs right back; default 0.1). A bouncy thing bounces off anything
+   *  (a ping pong ball: 0.85). Needs app 0.17.4. */
+  bounce?: number;
 }
 export interface LibScreen {
   id: string;
@@ -472,7 +479,13 @@ function collidersOf(items: LibShapeItem[], visual: THREE.Object3D, solid: THREE
       : it.cyl
         ? { kind: 'cylinder' as const, halfHeight: Math.max(0.01, it.cyl[1] / 2), radius: Math.max(0.02, it.cyl[0]) }
         : { kind: 'ball' as const, radius: Math.max(0.02, it.sphere!) };
-    return { shape, pos: (it.at ?? [0, 0, 0]) as V3, rot: [q.x, q.y, q.z, q.w] as [number, number, number, number], tag: typeof it.touch === 'string' ? it.touch : undefined };
+    const grip = typeof it.grip === 'number' ? Math.max(0, Math.min(2, it.grip)) : undefined;
+    const bounce = typeof it.bounce === 'number' ? Math.max(0, Math.min(1, it.bounce)) : undefined;
+    return {
+      shape, pos: (it.at ?? [0, 0, 0]) as V3, rot: [q.x, q.y, q.z, q.w] as [number, number, number, number], tag: typeof it.touch === 'string' ? it.touch : undefined,
+      ...(grip !== undefined ? { friction: grip, ...(grip < 0.7 ? { frictionMin: true } : grip > 0.7 ? { frictionMax: true } : {}) } : {}),
+      ...(bounce !== undefined ? { restitution: bounce, bounceMax: true } : {}),
+    };
   });
 }
 

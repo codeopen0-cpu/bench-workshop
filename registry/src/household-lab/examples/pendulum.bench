@@ -1,0 +1,92 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Pendulum and stopwatch",
+ "parts": [
+  {
+   "uid": "frame",
+   "type": "household-lab/pendulum-frame",
+   "name": "Pendulum frame",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "bob",
+   "type": "household-lab/pendulum-weight-50",
+   "name": "Weight 50 g",
+   "params": {},
+   "parent": null,
+   "pos": [
+    5.209,
+    8.283,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "watch",
+   "type": "household-lab/stopwatch",
+   "name": "Stopwatch",
+   "params": {},
+   "parent": null,
+   "pos": [
+    24,
+    0,
+    8
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": [],
+ "bands": [
+  {
+   "id": "line",
+   "a": {
+    "uid": "frame",
+    "body": "body",
+    "at": [
+     0,
+     40.3,
+     0
+    ]
+   },
+   "b": {
+    "uid": "bob",
+    "body": "body",
+    "at": [
+     0,
+     2.472,
+     0
+    ]
+   },
+   "rest": 30,
+   "width": 1.5,
+   "thick": 0.8,
+   "kind": "string"
+  }
+ ]
+}

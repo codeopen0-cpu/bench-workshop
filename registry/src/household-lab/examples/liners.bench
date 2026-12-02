@@ -1,0 +1,205 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Track liners: what slides farthest",
+ "parts": [
+  {
+   "uid": "ramp0",
+   "type": "household-lab/straight-ramp",
+   "name": "Ramp (Wax paper)",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    11.83819780247736,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0.190809,
+    0.9816272
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "liner0",
+   "type": "household-lab/liner-wax-paper",
+   "name": "Wax paper",
+   "params": {},
+   "parent": {
+    "uid": "ramp0",
+    "body": "body"
+   },
+   "pos": [
+    0,
+    0.3,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "block0",
+   "type": "block",
+   "name": "Block on wax paper",
+   "params": {
+    "w": 4,
+    "h": 2,
+    "d": 4,
+    "material": "wood",
+    "flex": "rigid",
+    "color": "#c98a4b"
+   },
+   "parent": null,
+   "pos": [
+    12.8495,
+    17.4072,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0.190809,
+    0.9816272
+   ]
+  },
+  {
+   "uid": "ramp1",
+   "type": "household-lab/straight-ramp",
+   "name": "Ramp (Foil)",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    11.83819780247736,
+    12
+   ],
+   "rot": [
+    0,
+    0,
+    0.190809,
+    0.9816272
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "liner1",
+   "type": "household-lab/liner-foil",
+   "name": "Foil",
+   "params": {},
+   "parent": {
+    "uid": "ramp1",
+    "body": "body"
+   },
+   "pos": [
+    0,
+    0.3,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "block1",
+   "type": "block",
+   "name": "Block on foil",
+   "params": {
+    "w": 4,
+    "h": 2,
+    "d": 4,
+    "material": "wood",
+    "flex": "rigid",
+    "color": "#c98a4b"
+   },
+   "parent": null,
+   "pos": [
+    12.8495,
+    17.4072,
+    12
+   ],
+   "rot": [
+    0,
+    0,
+    0.190809,
+    0.9816272
+   ]
+  },
+  {
+   "uid": "ramp2",
+   "type": "household-lab/straight-ramp",
+   "name": "Ramp (Felt)",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    11.83819780247736,
+    24
+   ],
+   "rot": [
+    0,
+    0,
+    0.190809,
+    0.9816272
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "liner2",
+   "type": "household-lab/liner-felt",
+   "name": "Felt",
+   "params": {},
+   "parent": {
+    "uid": "ramp2",
+    "body": "body"
+   },
+   "pos": [
+    0,
+    0.3,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "block2",
+   "type": "block",
+   "name": "Block on felt",
+   "params": {
+    "w": 4,
+    "h": 2,
+    "d": 4,
+    "material": "wood",
+    "flex": "rigid",
+    "color": "#c98a4b"
+   },
+   "parent": null,
+   "pos": [
+    12.8083,
+    17.5092,
+    24
+   ],
+   "rot": [
+    0,
+    0,
+    0.190809,
+    0.9816272
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": []
+}

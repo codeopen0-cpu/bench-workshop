@@ -24,6 +24,10 @@ export interface ColliderDef {
   /** its friction is the lower of its own and what it touches (a mecanum wheel's rollers: 0, the
    *  sim adds the grip they really have, one way only) */
   frictionMin?: boolean;
+  /** its friction is the higher of its own and what it touches (a felt liner) */
+  frictionMax?: boolean;
+  /** its bounce is the higher of its own and what it hits (a ping pong ball bounces off wood) */
+  bounceMax?: boolean;
 }
 
 /** One rigid piece of a part. A servo has two: the case and the horn (joined by a motor). */

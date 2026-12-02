@@ -71,6 +71,8 @@ export interface Band {
   width: number; // mm
   thick: number; // mm
   color?: string;
+  /** rubber (default), string, yarn or fishing (elastic.ts BAND_KINDS) */
+  kind?: string;
 }
 export interface Belt {
   id: string;
@@ -149,7 +151,7 @@ export function validate(data: any): { project: Project | null; problems: string
       belts: Array.isArray(data.belts) ? data.belts.filter((b: any) => b && uids.has(b.a) && uids.has(b.b) && b.a !== b.b).map((b: any) => ({ id: String(b.id || newUid()), a: String(b.a), b: String(b.b), color: typeof b.color === 'string' ? b.color : undefined })) : undefined,
       bands: Array.isArray(data.bands) ? data.bands.filter((b: any) => b?.a && b?.b && uids.has(b.a.uid) && uids.has(b.b.uid) && Number(b.rest) > 0).map((b: any): Band => {
         const end = (e: any) => ({ uid: String(e.uid), body: String(e.body ?? 'body'), at: (Array.isArray(e.at) && e.at.length === 3 ? e.at.map(Number) : [0, 0, 0]) as V3 });
-        return { id: String(b.id || newUid()), a: end(b.a), b: end(b.b), rest: Number(b.rest), width: Math.max(0.3, Math.min(20, Number(b.width) || 1.5)), thick: Math.max(0.2, Math.min(10, Number(b.thick) || 0.8)), color: typeof b.color === 'string' ? b.color : undefined };
+        return { id: String(b.id || newUid()), a: end(b.a), b: end(b.b), rest: Number(b.rest), width: Math.max(0.3, Math.min(20, Number(b.width) || 1.5)), thick: Math.max(0.2, Math.min(10, Number(b.thick) || 0.8)), color: typeof b.color === 'string' ? b.color : undefined, ...(['string', 'yarn', 'fishing'].includes(b.kind) ? { kind: b.kind } : {}) };
       }) : undefined },
     problems,
   };
