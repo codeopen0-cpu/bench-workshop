@@ -45,6 +45,30 @@ interface Coupling {
 const tmpQ = new THREE.Quaternion();
 const v3 = (p: { x: number; y: number; z: number }) => new THREE.Vector3(p.x, p.y, p.z);
 
+/** Solve A x = b (Gaussian elimination with partial pivoting); null if it's singular. */
+function solve(A: number[][], b: number[]): number[] | null {
+  const n = b.length;
+  const M = A.map((row, i) => [...row, b[i]]);
+  for (let col = 0; col < n; col++) {
+    let piv = col;
+    for (let r = col + 1; r < n; r++) if (Math.abs(M[r][col]) > Math.abs(M[piv][col])) piv = r;
+    if (Math.abs(M[piv][col]) < 1e-300) return null;
+    [M[col], M[piv]] = [M[piv], M[col]];
+    for (let r = col + 1; r < n; r++) {
+      const f = M[r][col] / M[col][col];
+      if (!f) continue;
+      for (let k = col; k <= n; k++) M[r][k] -= f * M[col][k];
+    }
+  }
+  const x = new Array(n).fill(0);
+  for (let r = n - 1; r >= 0; r--) {
+    let s = M[r][n];
+    for (let k = r + 1; k < n; k++) s -= M[r][k] * x[k];
+    x[r] = s / M[r][r];
+  }
+  return x.every(Number.isFinite) ? x : null;
+}
+
 /** n . I^-1 . n for a body's inertia, in world terms (0 for a body that can't turn). */
 export function invInertia(rb: RB, n: THREE.Vector3) {
   if (!rb.isDynamic()) return 0;
@@ -202,16 +226,41 @@ export class Mechanics {
     const on = this.couplings.filter((c) => c.on);
     if (!on.length) return;
     if (on.length === 1) return this.matchSpeeds(on[0]);
-    for (let pass = 0; pass < 24; pass++) {
-      let worst = 0;
-      for (const c of on) {
-        const t = this.terms(c);
-        const scale = Math.abs(t.ra * v3(c.a.rb.angvel()).dot(t.pa.n)) + Math.abs(t.rb * v3(c.b.rb.angvel()).dot(t.nb)) + 1e-6;
-        worst = Math.max(worst, Math.abs(t.cdot) / scale);
-        this.matchSpeeds(c);
-      }
-      if (worst < 1e-4) break;
+    // All the pairs at once: one impulse per meshing pair, found together so that every pair's
+    // speeds end up at its ratio (a small set of linked equations: A lambda = -cdot, A[i][j] what
+    // pair j's impulse does to pair i's mismatch through the bodies they share). Exact in one go,
+    // where correcting pair after pair took about 11 rounds a step on a clock's train.
+    const rows = on.map((c) => {
+      const t = this.terms(c);
+      return { c, t, sides: [
+        { rb: c.a.rb, n: t.pa.n, coef: t.ra, k: this.inv(c.a.rb, t.pa.n), at: this.pose(c.a).c },
+        { rb: c.b.rb, n: t.nb, coef: t.s * t.rb, k: this.inv(c.b.rb, t.nb), at: this.pose(c.b).c },
+      ] };
+    });
+    const n = rows.length;
+    const A: number[][] = rows.map(() => new Array(n).fill(0));
+    const b = rows.map((r) => -r.t.cdot);
+    for (let i = 0; i < n; i++)
+      for (let j = 0; j < n; j++)
+        for (const si of rows[i].sides)
+          for (const sj of rows[j].sides)
+            if (si.rb === sj.rb && si.k > 0) A[i][j] += si.coef * sj.coef * si.k * si.n.dot(sj.n);
+    // (a loop of gears that can't all turn, or a pair with nothing free: kept solvable)
+    let diag = 0;
+    for (let i = 0; i < n; i++) diag = Math.max(diag, Math.abs(A[i][i]));
+    if (diag <= 0) return;
+    for (let i = 0; i < n; i++) A[i][i] += diag * 1e-9;
+    const lambda = solve(A, b);
+    if (!lambda) {
+      for (const c of on) this.matchSpeeds(c);
+      return;
     }
+    for (let i = 0; i < n; i++)
+      for (const s of rows[i].sides) {
+        if (s.k <= 0) continue;
+        const imp = s.n.clone().multiplyScalar(lambda[i] * s.coef);
+        kickTwist(s.rb, { x: imp.x, y: imp.y, z: imp.z }, s.at);
+      }
   }
   /** How much a twist about `n` changes this body's spin, counting the gears it drives (they turn
    *  with it): tried out on the speeds, then put back. */

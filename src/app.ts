@@ -1380,6 +1380,7 @@ export class App {
       const bonds = findBonds(views); // (where each glued part sits: before the bodies move to the run scene)
       this.sim = new Sim(this.R, views, this.stage.runRoot, (m, l) => this.log(m, l), this.project.belts ?? [], this.project.bands ?? []);
       this.sim.glue = this.glueCheck = new GlueCheck(this.sim, bonds, this.project.glue ?? DEFAULT_GLUE, (m, l) => this.log(m, l));
+      this.glueCheck.watching = () => this.loads.open;
       if ((this.project.gravity ?? 1) !== 1) this.sim.setGravity(this.project.gravity ?? 1);
       for (const w of this.project.wires) {
         const va = this.views.get(w.a.uid), vb = this.views.get(w.b.uid);
@@ -1484,6 +1485,11 @@ export class App {
     }
   }
 
+  /** most time a frame spends on physics steps (ms): the rest of a ~30 fps frame is for drawing */
+  static STEP_BUDGET_MS = 14;
+  /** sim seconds per real second, as it really runs (the speed asked for, unless the PC can't) */
+  realRate = 1;
+  private lastBehindLog = 0;
   private frame(t: number) {
     const dt = Math.min(0.1, (t - this.last) / 1000);
     this.last = t;
@@ -1492,6 +1498,11 @@ export class App {
       // a game pad or the keyboard playing a PS2 controller's receiver, if one is on the bench
       if (this.circuit) this.pad.update(this.circuit.devices);
       this.acc += dt * this.speed;
+      // As many physics steps as the time since the last frame needs, but no more than fit in a
+      // frame's budget: on a slow PC the physics then runs in slow motion and the picture stays
+      // smooth. (Before, every frame caught up on all the steps it owed, up to 40: each frame took
+      // longer, so the next owed more, and a slow PC sank to about 10 frames a second.)
+      const t0 = performance.now();
       let n = 0;
       while (this.acc >= STEP && n < 40) {
         this.circuit?.step(STEP);
@@ -1499,8 +1510,16 @@ export class App {
         if (this.circuit) this.pinGraph.sample(this.circuit);
         this.acc -= STEP;
         n++;
+        if (performance.now() - t0 > App.STEP_BUDGET_MS) break;
       }
-      if (n === 40) this.acc = 0; // the PC can't keep up: slow motion rather than a spiral
+      if (this.acc >= STEP) this.acc = Math.min(this.acc, STEP); // (what it couldn't do is let go)
+      // how fast the physics really runs against the clock (smoothed over about a second)
+      if (dt > 0) this.realRate += ((n * STEP) / dt - this.realRate) * Math.min(1, dt);
+      if (this.realRate < this.speed * 0.9 && t - this.lastBehindLog > 10000) {
+        this.lastBehindLog = t;
+        const ms = performance.now() - t0;
+        console.info(`[speed] the physics runs at ${this.realRate.toFixed(2)}x of the ${this.speed}x asked: ${n} steps in ${ms.toFixed(1)} ms this frame (${n ? ((ms / n) * 1000).toFixed(0) : '?'} us a step), ${Math.round(this.fps)} fps`);
+      }
       this.moveHeld(dt);
       this.sim.sync();
       const gp = this.sim.grabPoint();
@@ -2354,7 +2373,9 @@ export class App {
 
   private refreshReadouts() {
     for (const f of this.readouts) f();
-    if (this.sim) this.statusEls.time.textContent = `t = ${this.sim.time.toFixed(2)} s  ·  ${Math.round(this.fps)} fps`;
+    // (the physics can't keep up with the speed asked for: say how fast it really runs)
+    const behind = this.sim && this.mode === 'run' && this.realRate < this.speed * 0.9;
+    if (this.sim) this.statusEls.time.textContent = `t = ${this.sim.time.toFixed(2)} s  ·  ${Math.round(this.fps)} fps${behind ? `  ·  slow motion: ${this.realRate.toFixed(2)}x (this PC can't run it any faster)` : ''}`;
     else this.statusEls.time.textContent = `${Math.round(this.fps)} fps`;
   }
 

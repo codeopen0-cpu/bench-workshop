@@ -149,6 +149,9 @@ export class GlueCheck {
     console.info(`[glue] ${bonds.length} glued joints, ${g.name} (${g.mpa} MPa): ${bonds.map((b) => `${b.name} ${b.area.toFixed(2)} cm2`).join(', ') || 'none'}`);
   }
 
+  /** is someone looking at the glued joints' loads (the Loads panel open)? set by the app */
+  watching: () => boolean = () => false;
+
   setGlue(glue: string) {
     this.strength = (GLUES[glue] ?? GLUES[DEFAULT_GLUE]).mpa * 100 * NEWTON;
     console.info(`[glue] now ${(GLUES[glue] ?? GLUES[DEFAULT_GLUE]).name}`);
@@ -379,8 +382,21 @@ export class GlueCheck {
     // what's left over on a piece once its joints are counted is its friction (the only push not
     // known yet): shared out over its contacts by how hard each presses, across each one's face.
     // (A piece at the end of a chain of joints has nothing left over: its joint took it all.)
-    // (only pieces with glue or joints need it; every 24th step all of them, for the debug check)
-    const needFriction = new Set<Group>(this.stepN % 24 === 0 ? sim.groups : []);
+    // Unbreakable glue and nobody looking at the Loads panel: the glued joints' loads are no use to
+    // anyone, so they (and the friction shares they need) are skipped: a third of a step's time on
+    // a slow PC. (The joints' forces above still count: they tell when a motor is overloaded.)
+    const wantBonds = Number.isFinite(this.strength) || this.watching();
+    if (!wantBonds) {
+      for (const g of sim.groups) {
+        const mo = motionOf(g);
+        this.prev.set(g.rb.handle, { v: mo.v, w: mo.w });
+      }
+      return;
+    }
+    // (only pieces with glue or joints need it; every 24th step all of them, for the debug check,
+    //  until its one report at 3 s)
+    const debugNow = this.stepN % 24 === 0 && this.stepN <= 240 * 3;
+    const needFriction = new Set<Group>(debugNow ? sim.groups : []);
     for (const t of this.trees) needFriction.add(t.g);
     for (const j of sim.joints) { needFriction.add(j.ga); needFriction.add(j.gb); }
     let leftErr = 0;
@@ -408,7 +424,7 @@ export class GlueCheck {
 
     // (the debug check: a piece with no joints should come out at nothing left over, once its
     //  friction is counted)
-    if (this.stepN % 24 === 0)
+    if (debugNow)
       for (const g of sim.groups) {
         if (g.fixed || groupJoints.has(g)) continue;
         const r = residualOf(g).f.clone();
