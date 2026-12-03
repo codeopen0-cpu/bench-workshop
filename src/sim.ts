@@ -91,6 +91,19 @@ export interface Actuator {
 }
 
 const keyOf = (uid: string, body: string) => `${uid}/${body}`;
+
+/** what the hand holds: a rigid piece, by a point on it, pulled to a target */
+interface Hold {
+  rb: RAPIER_NS.RigidBody; local: THREE.Vector3; target: THREE.Vector3;
+  /** the member it took hold of (glue breaking can take that piece away from the rest) */
+  key: string;
+  /** which way it faces about the vertical (rad), turned by Q / E */
+  yaw: number;
+  /** too heavy to lift: said once */
+  heavyTold: boolean;
+  /** how hard it pulls: 1 = normal (the wheel changes it; no top limit) */
+  strength: number;
+}
 const volumeOf = (s: Shape) =>
   s.kind === 'box' ? 8 * s.hx * s.hy * s.hz
   : s.kind === 'cylinder' ? Math.PI * s.radius ** 2 * 2 * s.halfHeight
@@ -104,17 +117,10 @@ export class Sim {
   time = 0;
   warnings: string[] = [];
   private byKey = new Map<string, Group>();
-  private grab: {
-    rb: RAPIER_NS.RigidBody; local: THREE.Vector3; target: THREE.Vector3;
-    /** the member it took hold of (glue breaking can take that piece away from the rest) */
-    key: string;
-    /** which way it faces about the vertical (rad), turned by Q / E */
-    yaw: number;
-    /** too heavy to lift: said once */
-    heavyTold: boolean;
-    /** how hard it pulls: 1 = normal (the wheel changes it; no top limit) */
-    strength: number;
-  } | null = null;
+  private grab: Hold | null = null;
+  /** more pieces held at once (marked with Ctrl+click, then one of them dragged): each keeps where it
+   *  was from the first one, so they move as a bunch */
+  private grabMore: (Hold & { offset: THREE.Vector3 })[] = [];
   /** touch surfaces of library parts ("touch" in their shape): `${uid}/${tag}` -> colliders */
   private tagged = new Map<string, RAPIER_NS.Collider[]>();
   /** every body's colliders, by part uid / body name */
@@ -522,10 +528,11 @@ export class Sim {
         th.rb = rb;
         th.local.sub(c);
       }
-    if (this.grab && this.grab.rb === g.rb && keys.has(this.grab.key)) {
-      this.grab.rb = rb;
-      this.grab.local.sub(c);
-    }
+    for (const h of [this.grab, ...this.grabMore])
+      if (h && h.rb === g.rb && keys.has(h.key)) {
+        h.rb = rb;
+        h.local.sub(c);
+      }
     console.info(`[glue] ${leaving.map((m) => m.view.inst.name + (m.body === 'body' ? '' : ` (${m.body})`)).join(', ')} came off as a piece of its own: ${mass.toFixed(0)} g, moving ${v.length().toFixed(1)} cm/s`);
     return ng;
   }
@@ -758,14 +765,40 @@ export class Sim {
     const rq = new THREE.Quaternion(q.x, q.y, q.z, q.w);
     const local = worldPoint.clone().sub(new THREE.Vector3(p.x, p.y, p.z)).applyQuaternion(rq.clone().invert());
     this.grab = { rb: g.rb, key: held.key, local, target: worldPoint.clone(), yaw: 2 * Math.atan2(rq.y, rq.w), heavyTold: false, strength: this.grip };
+    this.grabMore = [];
     this.handPush(null); // (the palm closes round it: it doesn't also push)
     g.rb.wakeUp();
     const kg = g.rb.mass() / 1000;
     console.info(`[hand] holding ${g.members[0].view.inst.name}${g.members.length > 1 ? ` (+${g.members.length - 1} glued)` : ''}: ${kg.toFixed(3)} kg`);
     return true;
   }
+  /** Hold these too (after grabStart), each by its point: they keep where they are from the first one
+   *  and go where it goes. Pieces already held, or fixed to the bench, are left out. Returns how many. */
+  grabAlso(items: { obj: THREE.Object3D; point: THREE.Vector3 }[]) {
+    if (!this.grab) return 0;
+    const held = new Set([this.grab.rb.handle]);
+    for (const it of items) {
+      const g = this.groups.find((x) => x.members.some((m) => m.obj === it.obj));
+      if (!g || g.fixed || held.has(g.rb.handle)) continue;
+      held.add(g.rb.handle);
+      const p = g.rb.translation(), q = g.rb.rotation();
+      const rq = new THREE.Quaternion(q.x, q.y, q.z, q.w);
+      const local = it.point.clone().sub(new THREE.Vector3(p.x, p.y, p.z)).applyQuaternion(rq.clone().invert());
+      const key = g.members.find((m) => m.obj === it.obj)!.key;
+      this.grabMore.push({ rb: g.rb, key, local, target: it.point.clone(), offset: it.point.clone().sub(this.grab.target), yaw: 2 * Math.atan2(rq.y, rq.w), heavyTold: false, strength: this.grip });
+      g.rb.wakeUp();
+    }
+    if (this.grabMore.length) console.info(`[hand] holding ${this.grabMore.length + 1} pieces at once`);
+    return this.grabMore.length;
+  }
   grabMove(worldTarget: THREE.Vector3) {
-    if (this.grab) this.grab.target.copy(worldTarget);
+    if (!this.grab) return;
+    this.grab.target.copy(worldTarget);
+    for (const h of this.grabMore) h.target.copy(worldTarget).add(h.offset);
+  }
+  /** how many pieces the hand holds */
+  get heldCount() {
+    return this.grab ? 1 + this.grabMore.length : 0;
   }
   /** where the hold is pulling what it holds to (null: holding nothing) */
   grabTarget(): THREE.Vector3 | null {
@@ -784,10 +817,11 @@ export class Sim {
   grip = 1;
   setGrip(x: number) {
     this.grip = Math.max(0.05, Number.isFinite(x) ? x : this.grip);
-    if (this.grab) {
-      this.grab.strength = this.grip;
-      this.grab.heavyTold = false;
-      this.grab.rb.wakeUp();
+    for (const h of [this.grab, ...this.grabMore]) {
+      if (!h) continue;
+      h.strength = this.grip;
+      h.heavyTold = false;
+      h.rb.wakeUp();
     }
     console.info(`[hand] grip ${Math.round(this.grip * 100)} % (${Math.round((Sim.HAND_FORCE * this.grip) / 1e5)} N most)`);
     return this.grip;
@@ -795,18 +829,70 @@ export class Sim {
   /** Turn what the hand holds about the vertical (Q / E), degrees. */
   grabTurn(deg: number) {
     if (!this.grab) return;
-    this.grab.yaw += (deg * Math.PI) / 180;
+    const a = (deg * Math.PI) / 180;
+    this.grab.yaw += a;
     this.grab.rb.wakeUp();
+    // (a bunch held turns as one, round the first one: each keeps its place from it, turned)
+    const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), a);
+    for (const h of this.grabMore) {
+      h.offset.applyQuaternion(turn);
+      h.target.copy(this.grab.target).add(h.offset);
+      h.yaw += a;
+      h.rb.wakeUp();
+    }
   }
   grabEnd() {
     if (this.grab) {
       const v = this.grab.rb.linvel();
-      console.info(`[hand] let go at ${Math.hypot(v.x, v.y, v.z).toFixed(1)} cm/s`);
+      console.info(`[hand] let go${this.grabMore.length ? ` of ${this.grabMore.length + 1} pieces` : ''} at ${Math.hypot(v.x, v.y, v.z).toFixed(1)} cm/s`);
     }
     this.grab = null;
+    this.grabMore = [];
   }
   get holding() {
     return !!this.grab;
+  }
+  /** The hand on one held piece, each step: a firm spring from the held point to its target, plus
+   *  holding its weight up, all within what a hand can do (heavy things sag and drag; a robot's whole
+   *  weight hangs from it). Each piece of a bunch gets its own (the hand's strength is per piece). */
+  private hold(h: Hold) {
+    const rb = h.rb;
+    const qq = rb.rotation(), tt = rb.translation();
+    const p = h.local.clone().applyQuaternion(new THREE.Quaternion(qq.x, qq.y, qq.z, qq.w)).add(new THREE.Vector3(tt.x, tt.y, tt.z));
+    const c = rb.translation(), v = rb.linvel(), w = rb.angvel();
+    const r = p.clone().sub(new THREE.Vector3(c.x, c.y, c.z));
+    const vp = new THREE.Vector3(v.x, v.y, v.z).add(new THREE.Vector3(w.x, w.y, w.z).cross(r));
+    const str = h.strength;
+    // firmer: it follows the mouse more tightly, up to the stiffest spring a 1/240 s step can hold
+    // steady (beyond that only its force grows: there is no top limit to that)
+    const k = Math.min(120, 14 * Math.sqrt(str));
+    const maxF = Sim.HAND_FORCE * str;
+    const mass = rb.mass();
+    // (its weight: mass x gravity scale; a light spring end given inertia only weighs what it did)
+    const weight = mass * rb.gravityScale() * this.g;
+    const f = h.target.clone().sub(p).multiplyScalar(k * k).sub(vp.multiplyScalar(2 * k)).multiplyScalar(mass).add(new THREE.Vector3(0, weight, 0));
+    if (f.length() > maxF) {
+      f.setLength(maxF);
+      if (!h.heavyTold && weight > maxF * 0.9) {
+        h.heavyTold = true;
+        this.log(`too heavy to lift at this grip (${(mass / 1000).toFixed(1)} kg): scroll up for a firmer grip, or drag it`, 'warn');
+      }
+    }
+    // pulled at the point you took it by: lift a board by its edge and it tips, hang a robot by its
+    // top and it dangles (as with a real hand)
+    kickAt(rb, { x: f.x * STEP, y: f.y * STEP, z: f.z * STEP }, { x: p.x, y: p.y, z: p.z });
+    // turning about the vertical stays where Q / E put it (so it doesn't spin round on its grab
+    // point); the other ways it swings freely, calmed a little as a hand would
+    const q = rb.rotation();
+    const yawNow = 2 * Math.atan2(q.y, q.w);
+    let err = h.yaw - yawNow;
+    err = Math.atan2(Math.sin(err), Math.cos(err));
+    const pi = rb.principalInertia();
+    const inertia = (pi.x + pi.y + pi.z) / 3;
+    const kr = Math.min(80, 10 * Math.sqrt(str));
+    const tq = new THREE.Vector3(-w.x * 3, err * kr * kr - w.y * 2 * kr, -w.z * 3).multiplyScalar(inertia);
+    if (tq.length() > Sim.HAND_TORQUE * str) tq.setLength(Sim.HAND_TORQUE * str);
+    kickTwist(rb, { x: tq.x * STEP, y: tq.y * STEP, z: tq.z * STEP }, p);
   }
   grabPoint(): THREE.Vector3 | null {
     if (!this.grab) return null;
@@ -919,46 +1005,8 @@ export class Sim {
         }
       }
     }
-    if (this.grab) {
-      // the hand: a firm spring from the held point to the mouse, plus holding the weight up, all
-      // within what a hand can do (heavy things sag and drag; a robot's whole weight hangs from it)
-      const rb = this.grab.rb;
-      const p = this.grabPoint()!;
-      const c = rb.translation(), v = rb.linvel(), w = rb.angvel();
-      const r = p.clone().sub(new THREE.Vector3(c.x, c.y, c.z));
-      const vp = new THREE.Vector3(v.x, v.y, v.z).add(new THREE.Vector3(w.x, w.y, w.z).cross(r));
-      const str = this.grab.strength;
-      // firmer: it follows the mouse more tightly, up to the stiffest spring a 1/240 s step can hold
-      // steady (beyond that only its force grows: there is no top limit to that)
-      const k = Math.min(120, 14 * Math.sqrt(str));
-      const maxF = Sim.HAND_FORCE * str;
-      const mass = rb.mass();
-      // (its weight: mass x gravity scale; a light spring end given inertia only weighs what it did)
-      const weight = mass * rb.gravityScale() * this.g;
-      const f = this.grab.target.clone().sub(p).multiplyScalar(k * k).sub(vp.multiplyScalar(2 * k)).multiplyScalar(mass).add(new THREE.Vector3(0, weight, 0));
-      if (f.length() > maxF) {
-        f.setLength(maxF);
-        if (!this.grab.heavyTold && weight > maxF * 0.9) {
-          this.grab.heavyTold = true;
-          this.log(`too heavy to lift at this grip (${(mass / 1000).toFixed(1)} kg): scroll up for a firmer grip, or drag it`, 'warn');
-        }
-      }
-      // pulled at the point you took it by: lift a board by its edge and it tips, hang a robot by its
-      // top and it dangles (as with a real hand)
-      kickAt(rb, { x: f.x * STEP, y: f.y * STEP, z: f.z * STEP }, { x: p.x, y: p.y, z: p.z });
-      // turning about the vertical stays where Q / E put it (so it doesn't spin round on its grab
-      // point); the other ways it swings freely, calmed a little as a hand would
-      const q = rb.rotation();
-      const yawNow = 2 * Math.atan2(q.y, q.w);
-      let err = this.grab.yaw - yawNow;
-      err = Math.atan2(Math.sin(err), Math.cos(err));
-      const pi = rb.principalInertia();
-      const inertia = (pi.x + pi.y + pi.z) / 3;
-      const kr = Math.min(80, 10 * Math.sqrt(str));
-      const tq = new THREE.Vector3(-w.x * 3, err * kr * kr - w.y * 2 * kr, -w.z * 3).multiplyScalar(inertia);
-      if (tq.length() > Sim.HAND_TORQUE * str) tq.setLength(Sim.HAND_TORQUE * str);
-      kickTwist(rb, { x: tq.x * STEP, y: tq.y * STEP, z: tq.z * STEP }, p);
-    }
+    if (this.grab) this.hold(this.grab);
+    for (const h of this.grabMore) this.hold(h);
     if (this.wireRopes.length) this.pullWires();
     this.elastic.before();
     if (this.mech.items.length) this.mech.before(STEP);

@@ -375,10 +375,21 @@ export class App {
       if (!v) return;
       this.placePivot(v);
       v.root.updateWorldMatrix(true, false);
-      this.pivotDrag = this.pivot.matrixWorld.clone().invert().multiply(v.root.matrixWorld);
+      const inv = this.pivot.matrixWorld.clone().invert();
+      this.pivotDrag = inv.clone().multiply(v.root.matrixWorld);
+      // every selected part that moves itself (not glued onto another selected one) keeps its place
+      // from the handle, so the lot moves and turns as one
+      this.dragRel.clear();
+      for (const uid of this.movers()) {
+        const mv = this.views.get(uid);
+        if (!mv) continue;
+        mv.root.updateWorldMatrix(true, false);
+        this.dragRel.set(uid, inv.clone().multiply(mv.root.matrixWorld));
+      }
     });
     this.stage.gizmo.addEventListener('mouseUp', () => {
       this.pivotDrag = null;
+      this.dragRel.clear();
       const v = this.selected ? this.views.get(this.selected) : null;
       if (v) this.placePivot(v);
     });
@@ -436,6 +447,11 @@ export class App {
       this.views.set(inst.uid, v);
     }
     if (this.selected && !this.views.has(this.selected)) this.selected = null;
+    for (const u of [...this.multi]) if (!this.views.has(u)) this.multi.delete(u);
+    if (!this.selected && this.multi.size) {
+      this.selected = [...this.multi][0];
+      this.multi.delete(this.selected);
+    }
     if (this.selectedWire && !this.project.wires.some((w) => w.id === this.selectedWire)) this.selectedWire = null;
     // wires saved before wires had a length: as long as they are now, plus the usual slack
     for (const w of this.project.wires)
@@ -797,14 +813,126 @@ export class App {
 
   select(uid: string | null) {
     this.selected = uid;
+    this.multi.clear();
     this.gluing = null;
     this.belting = null;
     if (uid) this.selectedWire = null;
     this.applySelection();
     this.refreshAll();
   }
+
+  // ------------------------------------------------------------------------------------ several at once
+  /** more selected parts besides the main one (Ctrl+click, or Ctrl+drag a box): the arrows, R, Del,
+   *  Ctrl+D and the pin/glue buttons act on them all; the main one shows its settings */
+  multi = new Set<string>();
+  /** every selected part, the main one first */
+  selectedAll(): string[] {
+    const out = this.selected ? [this.selected] : [];
+    for (const u of this.multi) if (u !== this.selected && this.views.has(u)) out.push(u);
+    return out;
+  }
+  /** the selected parts that move themselves: not glued (somewhere down) onto another selected one */
+  movers(): string[] {
+    const all = new Set(this.selectedAll());
+    return [...all].filter((uid) => {
+      for (let p = this.instOf(uid)?.parent; p; p = this.instOf(p.uid)?.parent) if (all.has(p.uid)) return false;
+      return true;
+    });
+  }
+  /** Ctrl+click: add a part to the selection, or take it out (the next one becomes the main one) */
+  toggleSelect(uid: string) {
+    if (uid === this.selected) {
+      const next = [...this.multi].find((u) => u !== uid) ?? null;
+      this.selected = next;
+      if (next) this.multi.delete(next);
+    } else if (this.multi.has(uid)) this.multi.delete(uid);
+    else if (!this.selected) this.selected = uid;
+    else this.multi.add(uid);
+    this.gluing = null;
+    this.belting = null;
+    this.selectedWire = null;
+    this.applySelection();
+    this.refreshAll();
+    console.info(`[select] ${this.selectedAll().length} selected: ${this.selectedAll().map((u) => this.nameOf(u)).join(', ')}`);
+  }
+  /** Add these to the selection (a box drawn with Ctrl+drag) */
+  selectMore(uids: string[]) {
+    for (const u of uids) {
+      if (!this.selected) this.selected = u;
+      else if (u !== this.selected) this.multi.add(u);
+    }
+    this.applySelection();
+    this.refreshAll();
+    console.info(`[select] box: ${uids.length} parts, ${this.selectedAll().length} selected now`);
+  }
+
+  /** a selection box being drawn (Ctrl+drag): where it began, and its outline on screen */
+  private marquee: { x: number; y: number; box: HTMLDivElement } | null = null;
+  private startMarquee(ev: PointerEvent) {
+    const box = el('div', { style: `position:fixed;left:${ev.clientX}px;top:${ev.clientY}px;width:0;height:0;border:1px dashed #4f9cff;background:rgba(79,156,255,0.12);pointer-events:none;z-index:50` }) as HTMLDivElement;
+    document.body.append(box);
+    this.marquee = { x: ev.clientX, y: ev.clientY, box };
+    this.stage.orbit.enabled = false; // (the camera stays put while the box is drawn)
+  }
+  private moveMarquee(ev: PointerEvent) {
+    const m = this.marquee!;
+    Object.assign(m.box.style, { left: `${Math.min(m.x, ev.clientX)}px`, top: `${Math.min(m.y, ev.clientY)}px`, width: `${Math.abs(ev.clientX - m.x)}px`, height: `${Math.abs(ev.clientY - m.y)}px` });
+  }
+  /** The box is done: every part whose middle is inside it joins the selection. False if it was too
+   *  small to be a box (a Ctrl+click, handled as one). */
+  private endMarquee(ev: PointerEvent) {
+    const m = this.marquee!;
+    this.marquee = null;
+    m.box.remove();
+    this.stage.orbit.enabled = true;
+    const x0 = Math.min(m.x, ev.clientX), x1 = Math.max(m.x, ev.clientX), y0 = Math.min(m.y, ev.clientY), y1 = Math.max(m.y, ev.clientY);
+    if (x1 - x0 < 5 && y1 - y0 < 5) return false;
+    const rect = this.stage.renderer.domElement.getBoundingClientRect();
+    const cam = this.stage.camera;
+    const inside: string[] = [];
+    for (const v of this.views.values()) {
+      const p = this.pivotPoint(v, 'centre').project(cam);
+      if (p.z > 1) continue; // (behind the camera)
+      const sx = rect.left + ((p.x + 1) / 2) * rect.width, sy = rect.top + ((1 - p.y) / 2) * rect.height;
+      if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) inside.push(v.inst.uid);
+    }
+    if (inside.length) this.selectMore(inside);
+    else this.log('no parts in that box');
+    return true;
+  }
+
+  /** run mode: pieces marked with Ctrl+click (key "uid/body": the point it was marked at, in that body) */
+  runMarks = new Map<string, { uid: string; body: string; local: V3 }>();
+  private toggleMark(hit: { object: THREE.Object3D; point: THREE.Vector3 } | null) {
+    if (!hit) {
+      if (this.runMarks.size) this.clearMarks();
+      return;
+    }
+    const uid = hit.object.userData.uid as string, body = (hit.object.userData.body as string) ?? 'body';
+    const obj = this.views.get(uid)?.bodies.get(body);
+    if (!uid || !obj || this.sim?.poseOf(uid, body)?.fixed !== false) {
+      this.log(`${uid ? this.nameOf(uid) : 'that'} is fixed in place: only loose pieces can be carried`, 'warn');
+      return;
+    }
+    const key = `${uid}/${body}`;
+    if (this.runMarks.has(key)) this.runMarks.delete(key);
+    else this.runMarks.set(key, { uid, body, local: obj.worldToLocal(hit.point.clone()).toArray() as V3 });
+    this.showMarks();
+    const n = this.runMarks.size;
+    this.hint(n ? `${n} piece${n > 1 ? 's' : ''} marked (orange): drag one of them to carry them all  ·  Ctrl+click another to add it, or a marked one to take it out  ·  Ctrl+click empty space or Esc to clear` : 'No pieces marked');
+  }
+  clearMarks() {
+    this.runMarks.clear();
+    this.showMarks();
+  }
+  private showMarks() {
+    const marked = new Set([...this.runMarks.values()].map((m) => m.uid));
+    for (const v of this.views.values()) setHighlight(v, marked.has(v.inst.uid), 0xff9f1c);
+  }
+
   private applySelection() {
-    for (const v of this.views.values()) setHighlight(v, v.inst.uid === this.selected);
+    const all = new Set(this.selectedAll());
+    for (const v of this.views.values()) setHighlight(v, all.has(v.inst.uid));
     const v = this.selected ? this.views.get(this.selected) : null;
     if (v && this.mode === 'build' && !this.wiring) {
       this.placePivot(v);
@@ -867,30 +995,87 @@ export class App {
     this.pivot.scale.set(1, 1, 1);
     this.pivot.updateMatrixWorld(true);
   }
+  /** each selected part's place from the handle when a drag began (several selected: they all follow) */
+  private dragRel = new Map<string, THREE.Matrix4>();
+  /** Put a part where a world matrix says (in its parent's frame: glued parts stay glued). */
+  private setRootWorld(v: PartView, world: THREE.Matrix4) {
+    const parent = v.root.parent!;
+    parent.updateWorldMatrix(true, false);
+    const local = parent.matrixWorld.clone().invert().multiply(world);
+    local.decompose(v.root.position, v.root.quaternion, new THREE.Vector3());
+    v.root.updateMatrixWorld(true);
+  }
   /** The handle moved: the part goes with it, keeping where it was relative to it. */
   private followPivot(v: PartView) {
     if (!this.pivotDrag) return;
     this.pivot.updateMatrixWorld(true);
-    const world = this.pivot.matrixWorld.clone().multiply(this.pivotDrag);
-    const parent = v.root.parent!;
-    parent.updateWorldMatrix(true, false);
-    const local = parent.matrixWorld.clone().invert().multiply(world);
-    const sc = new THREE.Vector3();
-    local.decompose(v.root.position, v.root.quaternion, sc);
-    v.root.updateMatrixWorld(true);
+    this.setRootWorld(v, this.pivot.matrixWorld.clone().multiply(this.pivotDrag));
   }
   private gizmoMoved() {
     const v = this.selected ? this.views.get(this.selected) : null;
     if (!v) return;
-    if (this.stage.gizmo.dragging && this.pivotDrag) this.followPivot(v);
-    if (this.stage.gizmo.dragging && this.stage.gizmo.mode === 'translate') this.snapMoved(v);
+    const group = this.stage.gizmo.dragging && this.dragRel.size > 1;
+    if (group) {
+      // several parts: each follows the handle; the main one (or the first that moves itself) snaps to
+      // the grid, and the others move the same way, so they keep their places from each other
+      this.pivot.updateMatrixWorld(true);
+      for (const [uid, rel] of this.dragRel) {
+        const mv = this.views.get(uid);
+        if (mv) this.setRootWorld(mv, this.pivot.matrixWorld.clone().multiply(rel));
+      }
+      const lead = this.views.get(this.dragRel.has(v.inst.uid) ? v.inst.uid : [...this.dragRel.keys()][0])!;
+      if (this.stage.gizmo.mode === 'translate') {
+        const before = lead.root.getWorldPosition(new THREE.Vector3());
+        this.snapMoved(lead);
+        lead.root.updateMatrixWorld(true);
+        const by = lead.root.getWorldPosition(new THREE.Vector3()).sub(before);
+        if (by.lengthSq() > 1e-12)
+          for (const uid of this.dragRel.keys()) {
+            const mv = this.views.get(uid);
+            if (!mv || mv === lead) continue;
+            mv.root.updateWorldMatrix(true, false);
+            this.setRootWorld(mv, new THREE.Matrix4().makeTranslation(by.x, by.y, by.z).multiply(mv.root.matrixWorld));
+          }
+      }
+      for (const uid of this.dragRel.keys()) {
+        const mv = this.views.get(uid);
+        if (!mv) continue;
+        this.stretchWires(uid);
+        mv.inst.pos = mv.root.position.toArray() as V3;
+        mv.inst.rot = mv.root.quaternion.toArray() as Q4;
+      }
+    } else {
+      if (this.stage.gizmo.dragging && this.pivotDrag) this.followPivot(v);
+      if (this.stage.gizmo.dragging && this.stage.gizmo.mode === 'translate') this.snapMoved(v);
+      this.stretchWires(v.inst.uid);
+      v.inst.pos = v.root.position.toArray() as V3;
+      v.inst.rot = v.root.quaternion.toArray() as Q4;
+    }
     if (!this.stage.gizmo.dragging) this.placePivot(v); // (moved another way: R, undo...)
-    this.stretchWires(v.inst.uid);
-    v.inst.pos = v.root.position.toArray() as V3;
-    v.inst.rot = v.root.quaternion.toArray() as Q4;
     this.dirty = true;
     try { localStorage.setItem(AUTOSAVE_KEY, JSON.stringify(this.project)); } catch { /* no autosave */ }
     this.refreshReadouts();
+  }
+  /** R with several selected: they all turn a quarter about the vertical, round the main one's middle */
+  turnSelected(angle = Math.PI / 2) {
+    const v = this.selected ? this.views.get(this.selected) : null;
+    if (!v || this.mode !== 'build') return;
+    this.snapshot();
+    const c = this.pivotPoint(v);
+    const m = new THREE.Matrix4().makeTranslation(c.x, c.y, c.z)
+      .multiply(new THREE.Matrix4().makeRotationY(angle))
+      .multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+    for (const uid of this.movers()) {
+      const mv = this.views.get(uid);
+      if (!mv) continue;
+      mv.root.updateWorldMatrix(true, false);
+      this.setRootWorld(mv, m.clone().multiply(mv.root.matrixWorld));
+      this.stretchWires(uid);
+      mv.inst.pos = mv.root.position.toArray() as V3;
+      mv.inst.rot = mv.root.quaternion.toArray() as Q4;
+    }
+    this.placePivot(v);
+    this.changed(false);
   }
 
   /** Wires don't stretch: moving a part drags along the loose parts its tight wires lead to (and
@@ -957,28 +1142,39 @@ export class App {
     if (done.size > 1 || held) console.info(`[bench] moving ${mover.name}: ${done.size - 1} part(s) pulled along by wires${held ? ', held back by a wire to a fixed part' : ''}`);
   }
 
+  /** Delete the selected part, or all the selected parts. */
   deleteSelected() {
-    if (!this.selected || this.mode !== 'build') return;
+    const uids = this.selectedAll();
+    if (!uids.length || this.mode !== 'build') return;
     this.snapshot();
-    const gone = this.selected;
-    for (const p of this.project.parts) if (p.parent?.uid === gone) this.setWorld(p, this.worldOf(p), null); // loose, same place
-    const name = this.nameOf(gone);
-    this.project.parts = this.project.parts.filter((p) => p.uid !== gone);
-    this.project.wires = this.project.wires.filter((w) => w.a.uid !== gone && w.b.uid !== gone);
-    if (this.project.belts) this.project.belts = this.project.belts.filter((b) => b.a !== gone && b.b !== gone);
-    if (this.project.bands) this.project.bands = this.project.bands.filter((b) => b.a.uid !== gone && b.b.uid !== gone);
-    delete this.project.programs[gone];
+    const names: string[] = [];
+    for (const gone of uids) {
+      if (!this.project.parts.some((p) => p.uid === gone)) continue;
+      for (const p of this.project.parts) if (p.parent?.uid === gone) this.setWorld(p, this.worldOf(p), null); // loose, same place
+      names.push(this.nameOf(gone));
+      this.project.parts = this.project.parts.filter((p) => p.uid !== gone);
+      this.project.wires = this.project.wires.filter((w) => w.a.uid !== gone && w.b.uid !== gone);
+      if (this.project.belts) this.project.belts = this.project.belts.filter((b) => b.a !== gone && b.b !== gone);
+      if (this.project.bands) this.project.bands = this.project.bands.filter((b) => b.a.uid !== gone && b.b.uid !== gone);
+      delete this.project.programs[gone];
+    }
     this.selected = null;
+    this.multi.clear();
     this.changed();
-    this.log(`${name} removed (anything glued to it stays where it was, loose)`);
+    this.log(`${names.length > 1 ? `${names.length} parts (${names.join(', ')})` : names[0]} removed (anything glued to ${names.length > 1 ? 'them' : 'it'} stays where it was, loose)`);
   }
+  /** Copy the selected part (with what's glued on it), or all the selected parts, as they sit: the
+   *  copies keep their places from each other, a little to the side, and become the selection. */
   duplicateSelected() {
-    if (!this.selected || this.mode !== 'build') return;
+    const roots = this.movers();
+    if (!roots.length || this.mode !== 'build') return;
     this.snapshot();
-    const ids = subtree(this.project.parts, this.selected);
+    const ids = new Set<string>();
+    for (const r of roots) for (const id of subtree(this.project.parts, r)) ids.add(id);
     const map = new Map<string, string>();
     for (const id of ids) map.set(id, newUid());
     const copies: PartInst[] = [];
+    const rootSet = new Set(roots);
     for (const p of this.project.parts)
       if (ids.has(p.uid)) {
         const c: PartInst = JSON.parse(JSON.stringify(p));
@@ -986,7 +1182,7 @@ export class App {
         c.name = uniqueName({ ...this.project, parts: [...this.project.parts, ...copies] }, PART_BY_ID.get(p.type)!.name);
         if (c.parent && map.has(c.parent.uid)) c.parent = { ...c.parent, uid: map.get(c.parent.uid)! };
         if (this.project.programs[p.uid]) this.project.programs[c.uid] = JSON.parse(JSON.stringify(this.project.programs[p.uid]));
-        if (p.uid === this.selected) {
+        if (rootSet.has(p.uid)) {
           const m = this.worldOf(p).premultiply(new THREE.Matrix4().makeTranslation(3, 0, 3));
           this.project.parts.push(c); // temporarily, so setWorld can see the parent view
           this.setWorld(c, m, null);
@@ -998,8 +1194,13 @@ export class App {
     for (const w of [...this.project.wires]) // wires between copied parts are copied too
       if (map.has(w.a.uid) && map.has(w.b.uid))
         this.project.wires.push({ ...w, id: newUid(), a: { ...w.a, uid: map.get(w.a.uid)! }, b: { ...w.b, uid: map.get(w.b.uid)! } });
+    for (const b of [...(this.project.bands ?? [])]) // (and rubber bands and strings between them)
+      if (map.has(b.a.uid) && map.has(b.b.uid))
+        this.project.bands!.push({ ...JSON.parse(JSON.stringify(b)), id: newUid(), a: { ...b.a, uid: map.get(b.a.uid)! }, b: { ...b.b, uid: map.get(b.b.uid)! } });
     this.changed();
-    this.select(map.get(this.selected)!);
+    const main = this.selected && map.has(this.selected) ? map.get(this.selected)! : map.get(roots[0])!;
+    this.select(main);
+    if (roots.length > 1) this.selectMore(roots.map((r) => map.get(r)!).filter((u) => u !== main));
     this.log(`duplicated (${copies.length} part${copies.length > 1 ? 's' : ''})`);
   }
   unglueSelected() {
@@ -1173,6 +1374,7 @@ export class App {
     this.refreshMarkers();
     this.stage.gizmo.detach();
     for (const v of this.views.values()) setHighlight(v, false);
+    this.runMarks.clear();
     try {
       const views = parentFirst(this.project.parts).map((p) => this.views.get(p.uid)!);
       const bonds = findBonds(views); // (where each glued part sits: before the bodies move to the run scene)
@@ -1257,6 +1459,7 @@ export class App {
   }
   stop() {
     if (this.mode === 'build') return;
+    this.runMarks.clear();
     this.glueCheck = null;
     this.circuit?.dispose();
     this.circuit = null;
@@ -1493,9 +1696,19 @@ export class App {
     c.addEventListener('pointerdown', (ev) => {
       this.pointerDown = { x: ev.clientX, y: ev.clientY, button: ev.button };
       this.lastPointer = ev;
+      // building, Ctrl (or Shift) + drag: a box to select every part in it (not on the move arrows)
+      if (this.mode === 'build' && ev.button === 0 && (ev.ctrlKey || ev.shiftKey) && !this.placing && !this.wiring && !this.gluing && !this.banding && !this.belting && !this._ins?.mode && !(this.stage.gizmo as any).axis) {
+        this.startMarquee(ev);
+        return;
+      }
       if (this.mode !== 'build' && ev.button === 0 && this._ins?.mode) { this._ins.click(ev); return; }
       if (this.mode !== 'build' && ev.button === 0 && this.sim) {
         const hit = this.stage.pick(ev, [this.stage.runRoot], false);
+        if (ev.ctrlKey) {
+          // Ctrl+click: mark a piece (or unmark it); dragging any marked piece carries them all
+          this.toggleMark(hit);
+          return;
+        }
         const dev = hit && this.circuit?.devices.find((d) => d.view.inst.uid === hit.object.userData.uid && d.press);
         if (dev && this.circuit) { // a button: press it (released on mouse up)
           dev.press!(true);
@@ -1514,7 +1727,19 @@ export class App {
             this.grabPlane = new THREE.Plane().setFromNormalAndCoplanarPoint(n, hit.point);
             this.hand.setPose('grip');
             this.hand.place(hit.point, this.stage.camera);
-            this.hint(`Holding it (grip ${Math.round(this.sim.grip * 100)} %): mouse moves it; W A S D / R F move the camera and it comes along (Shift: faster), right-drag turns the camera, Q / E turn it, wheel = grip, let go to drop it`);
+            // a marked piece: the other marked ones come too, each by the point it was marked at
+            const key = `${hit.object.userData.uid}/${(hit.object.userData.body as string) ?? 'body'}`;
+            let more = 0;
+            if (this.runMarks.has(key)) {
+              const items: { obj: THREE.Object3D; point: THREE.Vector3 }[] = [];
+              for (const [k, m] of this.runMarks) {
+                if (k === key) continue;
+                const obj = this.views.get(m.uid)?.bodies.get(m.body);
+                if (obj) items.push({ obj, point: obj.localToWorld(new THREE.Vector3(...m.local)) });
+              }
+              more = this.sim.grabAlso(items);
+            }
+            this.hint(`Holding ${more ? `${more + 1} pieces` : 'it'} (grip ${Math.round(this.sim.grip * 100)} %): mouse moves ${more ? 'them' : 'it'}; W A S D / R F move the camera and ${more ? 'they come' : 'it comes'} along (Shift: faster), right-drag turns the camera, Q / E turn ${more ? 'them' : 'it'}, wheel or Up / Down arrows = grip, let go to drop`);
             this.grabLine.visible = true;
             const pos = this.grabLine.geometry.attributes.position as THREE.BufferAttribute;
             pos.setXYZ(1, hit.point.x, hit.point.y, hit.point.z);
@@ -1525,6 +1750,10 @@ export class App {
       }
     });
     c.addEventListener('pointermove', (ev) => {
+      if (this.marquee) {
+        this.moveMarquee(ev);
+        return;
+      }
       if (this.placing) this.placingMove(ev);
       if (this.wiring) this.wiringMove(ev);
       const prevPointer = this.lastPointer;
@@ -1583,6 +1812,7 @@ export class App {
         this.releaseGrab(ev);
         return;
       }
+      if (this.marquee && this.endMarquee(ev)) return; // (a box drawn: else it was a Ctrl+click)
       if (!d || d.button !== 0 || Math.hypot(ev.clientX - d.x, ev.clientY - d.y) > 5) return; // that was a camera drag
       if (this.mode === 'build' && this._ins?.mode) { this._ins.click(ev); return; }
       if (this.mode !== 'build') return;
@@ -1635,6 +1865,8 @@ export class App {
         }
         return;
       }
+      if ((ev.ctrlKey || ev.shiftKey) && hit) return this.toggleSelect(hit.object.userData.uid as string);
+      if ((ev.ctrlKey || ev.shiftKey) && !hit) return; // (keeps what's selected)
       this.select(hit ? (hit.object.userData.uid as string) : null);
     });
     c.addEventListener('wheel', (ev) => {
@@ -1689,6 +1921,14 @@ export class App {
         ev.preventDefault();
         return;
       }
+      if (this.sim && this.grabLine.visible && (k === 'arrowup' || k === 'arrowdown')) {
+        // the grip with the keys too (a trackpad has no wheel to spare while it holds the button):
+        // up = firmer, down = gentler, a quarter each press, as a wheel notch
+        ev.preventDefault();
+        const g = this.sim.setGrip(this.sim.grip * (k === 'arrowup' ? 1.25 : 1 / 1.25));
+        this.hint(`Grip: ${Math.round(g * 100)} % (${Math.round(g * 60)} N)${g <= 0.05 ? ' (gentlest)' : ''}  ·  Up / Down arrow (or the wheel) = firmer / gentler  ·  Q / E turn it  ·  let go to drop it`);
+        return;
+      }
       if (this.sim && this.grabLine.visible && (k === 'q' || k === 'e') && !ev.ctrlKey) {
         this.sim.grabTurn(k === 'q' ? 15 : -15);
         return;
@@ -1708,6 +1948,7 @@ export class App {
         else if (this.placing) this.cancelPlacing();
         else if (this.wireStart) { this.wireStart = null; this.rubber.visible = false; this.refreshAll(); }
         else if (this.wiring) this.toggleWiring(false);
+        else if (this.mode !== 'build' && this.runMarks.size) { this.clearMarks(); this.hint('Marks cleared'); }
         else if (this.mode !== 'build') this.stop();
         else { this.selectedWire = null; this.select(null); }
       }
@@ -1717,6 +1958,7 @@ export class App {
       else if (k === 'v' && !ev.ctrlKey) this.ins.setMode('meter');
       else if (k === 'r') {
         if (this.placing) { this.placing.spin += Math.PI / 2; this.refreshAll(); }
+        else if (this.selected && this.mode === 'build' && this.movers().length > 1) this.turnSelected();
         else if (this.selected && this.mode === 'build') {
           const v = this.views.get(this.selected)!;
           this.snapshot();
@@ -1729,8 +1971,9 @@ export class App {
       } else if (k === 'w') this.stage.gizmo.setMode('translate');
       else if (k === 'e') this.stage.gizmo.setMode('rotate');
       else if (k === 'f') {
-        const v = this.selected ? this.views.get(this.selected) : null;
-        this.stage.frame(v ? [v.root] : [this.stage.partsRoot]);
+        const sel: THREE.Object3D[] = [];
+        for (const u of this.selectedAll()) { const r = this.views.get(u)?.root; if (r) sel.push(r); }
+        this.stage.frame(sel.length ? sel : [this.stage.partsRoot]);
       }
     });
     // (moving: snapped by snapMoved, to the bench's grid or the part's own; turning: 5 degree steps)
@@ -2148,6 +2391,50 @@ export class App {
     box.append(el('div', { className: 'row' }, el('button', { textContent: 'Delete wire', className: 'danger', disabled: this.mode !== 'build', onclick: () => this.deleteWire(id) })));
   }
 
+  /** Several parts selected: what can be done to them all (the main one's own settings follow). */
+  private groupBox(box: HTMLElement, main: PartInst, all: string[]) {
+    const insts = all.map((u) => this.instOf(u)).filter((p): p is PartInst => !!p);
+    const pinned = insts.filter((p) => p.pinned).length;
+    const g = el('div', { className: 'box' },
+      el('div', { className: 'insp-title', textContent: `${insts.length} parts selected` }),
+      el('div', { className: 'note', textContent: `${insts.map((p) => p.name).join(', ')}. The arrows move and turn them all, R turns them a quarter, Ctrl+D copies them, Del removes them. Ctrl+click adds or takes one out; Ctrl+drag a box to add more. Below: ${main.name}'s own settings.` }));
+    const setPinned = (on: boolean) => {
+      this.snapshot();
+      for (const p of insts) if (!p.parent) p.pinned = on || undefined;
+      this.changed(false);
+      this.log(`${on ? 'pinned' : 'unpinned'} ${insts.filter((p) => !p.parent).length} parts`);
+      this.refreshAll();
+    };
+    // glue them all onto the main one, where they are now (not the ones it is itself glued onto)
+    const glueAll = () => {
+      this.snapshot();
+      const mainView = this.views.get(main.uid);
+      const body = mainView?.bodies.has('body') ? 'body' : [...(mainView?.bodies.keys() ?? [])][0];
+      const above = new Set<string>();
+      for (let p: PartInst['parent'] | undefined = main.parent; p; p = this.instOf(p.uid)?.parent) above.add(p.uid);
+      let n = 0;
+      for (const uid of this.movers()) {
+        if (uid === main.uid || above.has(uid) || !body) continue;
+        const p = this.instOf(uid)!;
+        this.setWorld(p, this.worldOf(p), { uid: main.uid, body });
+        p.pinned = undefined;
+        n++;
+      }
+      this.changed();
+      this.log(`glued ${n} part${n === 1 ? '' : 's'} onto ${main.name}, where they were: moving it moves them`);
+    };
+    g.append(
+      el('div', { className: 'row' },
+        el('button', { textContent: 'Copy them (Ctrl+D)', onclick: () => this.duplicateSelected() }),
+        el('button', { textContent: 'Remove them', className: 'danger', onclick: () => this.deleteSelected() })),
+      el('div', { className: 'row' },
+        el('button', { textContent: pinned === insts.length ? 'Unpin them' : 'Pin them', title: 'Fix them all to the bench (or let them go)', onclick: () => setPinned(pinned !== insts.length) }),
+        el('button', { textContent: `Glue them onto ${main.name}`, title: 'Glue every other selected part onto this one, where it is now: then they move as one', onclick: glueAll })),
+      el('div', { className: 'row' }, el('button', { textContent: `Just ${main.name}`, title: 'Select only this one', onclick: () => this.select(main.uid) })),
+    );
+    box.append(g);
+  }
+
   refreshInspector() {
     const box = this.dom.inspector;
     box.replaceChildren();
@@ -2184,9 +2471,13 @@ export class App {
       box.append(el('div', { className: 'note', innerHTML:
         'Parts glue to whatever you place them on. Moving a part moves everything glued to it.<br><br>' +
         '<span class="kbd">W</span> move &nbsp;<span class="kbd">E</span> rotate &nbsp;<span class="kbd">R</span> turn 90° &nbsp;<span class="kbd">F</span> zoom to it<br>' +
-        '<span class="kbd">Del</span> remove &nbsp;<span class="kbd">Ctrl+D</span> duplicate &nbsp;<span class="kbd">Space</span> run' }));
+        '<span class="kbd">Del</span> remove &nbsp;<span class="kbd">Ctrl+D</span> duplicate &nbsp;<span class="kbd">Space</span> run<br>' +
+        '<span class="kbd">Ctrl+click</span> select several &nbsp;<span class="kbd">Ctrl+drag</span> a box round them<br>' +
+        'Running: <span class="kbd">Ctrl+click</span> pieces to mark them, then drag one to carry them all' }));
       return;
     }
+    const all = this.selectedAll();
+    if (all.length > 1) this.groupBox(box, inst, all);
     const type = PART_BY_ID.get(inst.type)!;
     box.append(el('div', { className: 'insp-title', textContent: inst.name }), el('div', { className: 'insp-sub', textContent: type.description }));
     const field = (label: string, input: HTMLElement) => box.append(el('div', { className: 'field' }, el('label', { textContent: label }), input));
