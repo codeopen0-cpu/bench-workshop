@@ -457,7 +457,7 @@ export const escapementPart: PartType = {
   id: 'escapement',
   name: 'Escapement (clock)',
   category: 'Motion',
-  description: 'What makes a clock tick: an escape wheel (a gear: mesh it with the last wheel of your train) held still and let on half a tooth each time the pendulum (or balance wheel) swings through the middle, giving it a little push each time. So the train turns at the pendulum\'s pace, not as fast as the spring can spin it. Put it on an upright face with the pendulum hanging down (turn it with R); a balance wheel works any way up. A 24.8 cm pendulum swings once a second. Its status shows the beats per minute and the swing; without a wound spring the swing dies away and it stops.',
+  description: 'What makes a clock tick: an escape wheel (a gear: mesh it with the last wheel of your train) held still and let on half a tooth each time the pendulum (or balance wheel) swings through the middle, giving it a little push each time. So the train turns at the pendulum\'s pace, not as fast as the spring can spin it. Put it on an upright face with the pendulum hanging down (turn it with R); a balance wheel works any way up. A 24.8 cm pendulum swings once a second. Its status shows the beats per minute and the swing; without a wound spring the swing dies away and it stops. Swing the pendulum (or push it by hand) more than about 15 degrees past its push, and the pallets of its anchor come off the teeth: nothing holds the escape wheel, and the train runs free until they come back in, as on a real clock.',
   swatch: '#d8b46a',
   params: [
     { key: 'kind', label: 'Swings by', kind: 'select', options: [{ value: 'pendulum', label: 'Pendulum (needs to hang)' }, { value: 'balance', label: 'Balance wheel and hairspring' }] },
@@ -510,7 +510,8 @@ export const escapementPart: PartType = {
         ),
       };
     }
-    const esc: EscapementDef = { wheel: 'wheel', osc: 'osc', frame: 'frame', teeth, impulseDeg: pend ? p.impulse : p.impulse * 5, startDeg: pend ? p.start : Math.max(p.start, 90), kind: pend ? 'pendulum' : 'balance' };
+    // (a pendulum's pallets: their locking arcs reach 15 degrees past the push either side)
+    const esc: EscapementDef = { wheel: 'wheel', osc: 'osc', frame: 'frame', teeth, impulseDeg: pend ? p.impulse : p.impulse * 5, startDeg: pend ? p.start : Math.max(p.start, 90), kind: pend ? 'pendulum' : 'balance', ...(pend ? { clearDeg: p.impulse + 15 } : {}) };
     return {
       bodies: [
         { name: 'frame', pos: [0, 0, 0], mass: 20, colliders: [{ shape: { kind: 'box', hx: Math.max(1.2, rw + 0.5), hy: tf / 2, hz: (zp + rw + 1.2) / 2 }, pos: [0, tf / 2, (zp - rw) / 2 + 0.1] }], visual: frameVis },

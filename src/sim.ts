@@ -3,8 +3,9 @@
 // driven by a motor with the actuator's real torque limit and speed.
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import { kickAt, kickTwist } from './kicks';
-import { Mechanics } from './mechanics';
+import { Mechanics, invInertia as invInertiaOf } from './mechanics';
 import { ElasticSim, type BandDef } from './elastic';
+import { MagnetSim, type MagnetBody, type SteelBody } from './magnets';
 import { drawThruster, stepThruster, type Thruster } from './thrusters';
 import { placeTrackLinks, type TrackLook } from './parts/mechanics';
 import * as THREE from 'three';
@@ -169,7 +170,8 @@ export class Sim {
 
     // the bench top: a big fixed slab with its top at y = 0
     const ground = this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(0, -5, 0));
-    this.world.createCollider(R.ColliderDesc.cuboid(2000, 5, 2000).setFriction(0.8), ground);
+    const benchTop = this.world.createCollider(R.ColliderDesc.cuboid(2000, 5, 2000).setFriction(0.8), ground);
+    this.rollOf.set(benchTop.handle, Sim.ROLL_BENCH);
 
     for (const v of views) v.root.updateWorldMatrix(true, true);
 
@@ -231,11 +233,9 @@ export class Sim {
       //  a moment. The bench's scenes are small: staying awake costs little.)
       if (!fixed) desc.setCanSleep(false);
       const rb = this.world.createRigidBody(desc);
-      // (a loose ball gets rolling resistance: the engine has none, and a ball nudged across a table
-      //  would roll on forever; a real one stops within a metre or two. Wheels on axles are joints,
-      //  not loose balls, so they aren't affected.)
-      const looseBall = !fixed && members.length === 1 && members[0].view.inst.type === 'ball';
-      if (!fixed) rb.setAngularDamping(looseBall ? 1.2 : 0.05);
+      // (a little air drag on turning. Balls used to get 1.2 here as a stand-in for rolling resistance,
+      //  which slowed a ball in the air as much as on felt; rollingResistance() does it by surface now)
+      if (!fixed) rb.setAngularDamping(0.05);
       const g: Group = { key: root, members, rb, fixed };
       for (const m of members) {
         m.offPos.sub(centre); // now relative to the body's (world-aligned) origin
@@ -305,6 +305,38 @@ export class Sim {
       this.world.integrationParameters.numInternalPgsIterations = 4;
       console.info('[elastic] bendy parts: 4 solver passes for their joints');
     }
+
+    // magnets, and the steel they pull (magnets.ts)
+    const mags: MagnetBody[] = [], steel: SteelBody[] = [];
+    for (const m of this.members.values()) {
+      const def = m.view.build.bodies.find((b) => b.name === m.body);
+      const g = this.byKey.get(m.key);
+      if (!def || !g || (!def.magnet && !def.iron)) continue;
+      const all = this.bodyColliders.get(m.key) ?? [];
+      const name = m.view.build.bodies.length > 1 ? `${m.view.inst.name} (${m.body})` : m.view.inst.name;
+      const reachOf = (at: THREE.Vector3, cols: RAPIER_NS.Collider[]) => {
+        const c = g.rb.translation(), w = new THREE.Vector3(c.x, c.y, c.z).add(at);
+        let r = 0;
+        for (const col of cols) {
+          const t = col.translation(), sh = def.colliders[all.indexOf(col)]?.shape;
+          const own = !sh ? 1 : sh.kind === 'box' ? Math.hypot(sh.hx, sh.hy, sh.hz) : sh.kind === 'cylinder' ? Math.hypot(sh.halfHeight, sh.radius) : sh.kind === 'ball' ? sh.radius : Math.cbrt(sh.volume) * 2;
+          r = Math.max(r, w.distanceTo(new THREE.Vector3(t.x, t.y, t.z)) + own);
+        }
+        return r;
+      };
+      if (def.magnet) {
+        const d = def.magnet;
+        const at = new THREE.Vector3(...d.at).applyQuaternion(m.offRot).add(m.offPos);
+        mags.push({ name, rb: g.rb, at, axis: new THREE.Vector3(...d.axis).applyQuaternion(m.offRot).normalize(), moment: d.moment, pull: d.pull, reach: d.reach, cols: all, r: reachOf(at, all) });
+      }
+      if (def.iron) {
+        const marked = all.filter((_, i) => def.colliders[i]?.iron);
+        const cols = marked.length ? marked : all;
+        const at = m.offPos.clone();
+        steel.push({ name, rb: g.rb, at, vol: def.iron, cols, r: reachOf(at, cols) });
+      }
+    }
+    if (mags.length) this.magnets = new MagnetSim(R, this.world, mags, steel, STEP, log);
 
     // brushless motors with propellers (thrusters.ts): their ESC sets them going
     for (const v of views) {
@@ -384,6 +416,9 @@ export class Sim {
       if (c.bounceMax) cd.setRestitutionCombineRule(R.CoefficientCombineRule.Max);
       const col = this.world.createCollider(cd, rb);
       list.push(col);
+      // (round things roll: rolling resistance acts on them; every surface has its coefficient)
+      if (c.roll !== undefined) this.rollOf.set(col.handle, c.roll);
+      if (s.kind === 'ball' || s.kind === 'cylinder') this.rollers.set(col.handle, col);
       this.colliderOwner.set(col.handle, m.view.inst.uid);
       this.colliderMember.set(col.handle, m.key);
       if (c.tag) {
@@ -1009,14 +1044,87 @@ export class Sim {
     for (const h of this.grabMore) this.hold(h);
     if (this.wireRopes.length) this.pullWires();
     this.elastic.before();
+    if (this.rollers.size) this.rollingResistance();
+    this.magnets?.step();
     if (this.mech.items.length) this.mech.before(STEP);
     for (const t of this.thrusters.values()) stepThruster(t, STEP);
+    this.magnets?.beforeWorld();
     this.world.step();
+    this.magnets?.after();
     if (this.mech.items.length) this.mech.after(STEP);
     this.time += STEP;
     this.stepActuators();
     // glue: what each glued joint carried this step (and whether it held)
     this.glue?.afterStep();
+  }
+
+  /** magnets and the steel they pull (none: no magnets in the build) */
+  magnets: MagnetSim | null = null;
+  /** round colliders (balls, cylinders): what rolls */
+  private rollers = new Map<number, RAPIER_NS.Collider>();
+  /** each surface's rolling resistance coefficient, where it isn't the default */
+  private rollOf = new Map<number, number>();
+  static ROLL = 0.002; // (hard, smooth: glass, steel, varnished wood)
+  static ROLL_BENCH = 0.003; // (the bench top: wood)
+  private rollTold = false;
+
+  /** Rolling resistance: real rolling things slow down (the surface and the roller give a little as
+   *  they roll, and that costs energy); the physics engine has none, so a marble rolled for ever.
+   *  Each round piece touching something gets a twist against its rolling of c x the push x its
+   *  rolling radius (c: the softer surface's coefficient, at most enough to stop it this step), so a
+   *  marble rolls metres on wood, a rubber tyre needs a little push to keep going, and felt stops a
+   *  marble in a hand's width. */
+  private rollingResistance() {
+    const w = this.world;
+    for (const [h, col] of this.rollers) {
+      if (!col.isValid()) { this.rollers.delete(h); continue; }
+      const rb = col.parent();
+      if (!rb || !rb.isDynamic()) continue;
+      const mine = this.rollOf.get(h) ?? Sim.ROLL;
+      w.contactPairsWith(col, (other) => {
+        w.contactPair(col, other, (man, flipped) => {
+          const k = man.numContacts();
+          if (!k) return;
+          let lam = 0;
+          const p = new THREE.Vector3();
+          const c1 = flipped ? other : col;
+          const r1 = c1.rotation(), t1 = c1.translation();
+          const q1 = new THREE.Quaternion(r1.x, r1.y, r1.z, r1.w);
+          for (let i = 0; i < k; i++) {
+            const imp = man.contactImpulse(i);
+            const lp = man.localContactPoint1(i);
+            if (!imp || !lp) continue;
+            lam += imp;
+            p.addScaledVector(new THREE.Vector3(lp.x, lp.y, lp.z).applyQuaternion(q1).add(new THREE.Vector3(t1.x, t1.y, t1.z)), imp);
+          }
+          if (lam <= 0) return;
+          p.divideScalar(lam);
+          const nn = man.normal();
+          const n = new THREE.Vector3(nn.x, nn.y, nn.z).normalize();
+          const orb = other.parent();
+          const wo = orb && orb.isDynamic() ? orb.angvel() : { x: 0, y: 0, z: 0 };
+          const wv = rb.angvel();
+          const rel = new THREE.Vector3(wv.x - wo.x, wv.y - wo.y, wv.z - wo.z);
+          rel.addScaledVector(n, -rel.dot(n)); // (its roll: spinning in place about the contact's normal is not rolling)
+          const spin = rel.length();
+          if (spin < 1e-3) return;
+          const cc = Math.max(mine, this.rollOf.get(other.handle) ?? (orb && orb.isDynamic() ? Sim.ROLL : Sim.ROLL_BENCH));
+          const ct = col.translation();
+          const rr = p.distanceTo(new THREE.Vector3(ct.x, ct.y, ct.z));
+          const axis = rel.divideScalar(spin);
+          const inv = invInertiaOf(rb, axis) + (orb && orb.isDynamic() ? invInertiaOf(orb, axis) : 0);
+          if (inv <= 0) return;
+          // (the push this step: the contact's impulse over the step; at most what stops its roll)
+          const J = Math.min(cc * (lam / STEP) * rr * STEP, spin / inv);
+          kickTwist(rb, { x: -axis.x * J, y: -axis.y * J, z: -axis.z * J });
+          if (orb && orb.isDynamic()) kickTwist(orb, { x: axis.x * J, y: axis.y * J, z: axis.z * J });
+        });
+      });
+    }
+    if (!this.rollTold) {
+      this.rollTold = true;
+      console.info(`[sim] rolling resistance on ${this.rollers.size} round pieces (${this.rollOf.size} surfaces with their own coefficient)`);
+    }
   }
 
   /** the glue check (glue.ts), set by the app once the bench runs */

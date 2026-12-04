@@ -86,3 +86,13 @@ top = 6.8 + 0.06
 save(D, 'spinning-disc.bench', bench("Spinning disc with washers", [
     part("stand", L + "spinning-disc", "Spinning disc", (0, 0, 0), pinned=True),
 ] + [part(f"w{i}", L + "washer", f"Washer {i + 1}", (round(4.6 * math.cos(i * math.pi / 2), 3), top, round(4.6 * math.sin(i * math.pi / 2), 3)), parent=("stand", "disc")) for i in range(4)], [], {}))
+
+# 6. a block magnet with steel and not-steel things around it
+save(D, 'magnet.bench', bench("Magnet: what it picks up", [
+    part("mag", "magnet-block", "Block magnet", (0, 0, 0), params={"w": 2, "d": 1, "t": 0.5, "grade": "N42", "north": "out"}),
+    part("clip", L + "paper-clip", "Paper clip", (2.4, 0, 0)),
+    part("washer", L + "washer", "Washer", (-2.6, 0, 0)),
+    part("nut", L + "hex-nut", "Nut", (0, 0, 1.8)),
+    part("lid", L + "jar-lid", "Jar lid", (0, 0, -5)),
+    part("coins", L + "coin-stack", "Quarters", (0, 0, 3.2)),
+], [], {}))

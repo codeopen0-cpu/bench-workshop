@@ -44,6 +44,12 @@ export interface LibShapeItem {
   /** how bouncy (0 dead to 1 springs right back; default 0.1). A bouncy thing bounces off anything
    *  (a ping pong ball: 0.85). Needs app 0.17.4. */
   bounce?: number;
+  /** rolling resistance of its surface (0 to 0.3; default 0.002, hard and smooth): felt 0.08 stops a
+   *  marble in a hand's width, a rubber tyre 0.012. The softer of two surfaces decides. Needs app
+   *  0.17.8. */
+  roll?: number;
+  /** ferromagnetic (steel, iron): magnets pull it. Needs app 0.17.8. */
+  iron?: boolean;
 }
 export interface LibScreen {
   id: string;
@@ -358,11 +364,11 @@ export function libPartType(lib: Library, part: LibPart): PartType {
       }
       // the pieces that move: each its own body (all start at the part's origin, so their shapes and
       // joint are in the part's frame), joined to the main body
-      const bodies: BodyDef[] = [{ name: 'body', pos: [0, 0, 0], mass: part.mass, colliders: collidersOf(part.shape, visual, solid), visual }];
+      const bodies: BodyDef[] = [{ name: 'body', pos: [0, 0, 0], mass: part.mass, colliders: collidersOf(part.shape, visual, solid), visual, ...ironOf(part.shape, part.mass) }];
       const joints: JointDef[] = [];
       for (const m of (part.moving ?? []).slice(0, LIB_LIMITS.movingPerPart)) {
         const piece = shapesOf(m.shape);
-        bodies.push({ name: m.id, pos: [0, 0, 0], mass: Math.max(0.5, m.mass), colliders: collidersOf(m.shape, piece.visual, piece.solid), visual: piece.visual });
+        bodies.push({ name: m.id, pos: [0, 0, 0], mass: Math.max(0.5, m.mass), colliders: collidersOf(m.shape, piece.visual, piece.solid), visual: piece.visual, ...ironOf(m.shape, Math.max(0.5, m.mass)) });
         const j = m.joint;
         const slide = j.type === 'slide';
         // (a multi-turn servo: the stepper's "any number of turns" control, but knowing where it is)
@@ -402,6 +408,17 @@ export function libPartType(lib: Library, part: LibPart): PartType {
       } as any;
     },
   };
+}
+
+/** Its steel (shape items marked `iron`): magnets pull it. Its volume is its share of the mass, as steel. */
+function ironOf(items: LibShapeItem[], mass: number): { iron?: number } {
+  const vol = (it: LibShapeItem) =>
+    it.box ? it.box[0] * it.box[1] * it.box[2] : it.cyl ? Math.PI * it.cyl[0] ** 2 * it.cyl[1] : it.sphere ? (4 / 3) * Math.PI * it.sphere ** 3 : it.hull ? it.hull.vol : 0;
+  const solid = items.filter((it) => (it.box || it.cyl || it.sphere || it.hull) && it.collide !== false);
+  const steel = solid.filter((it) => it.iron === true);
+  if (!steel.length) return {};
+  const all = solid.reduce((s, it) => s + vol(it), 0), mine = steel.reduce((s, it) => s + vol(it), 0);
+  return { iron: Math.max(1e-3, (mass * (all > 0 ? mine / all : 1)) / 7.85) };
 }
 
 /** A part's (or moving piece's) shape items as a drawing, plus the items that are solid. */
@@ -485,6 +502,8 @@ function collidersOf(items: LibShapeItem[], visual: THREE.Object3D, solid: THREE
       shape, pos: (it.at ?? [0, 0, 0]) as V3, rot: [q.x, q.y, q.z, q.w] as [number, number, number, number], tag: typeof it.touch === 'string' ? it.touch : undefined,
       ...(grip !== undefined ? { friction: grip, ...(grip < 0.7 ? { frictionMin: true } : grip > 0.7 ? { frictionMax: true } : {}) } : {}),
       ...(bounce !== undefined ? { restitution: bounce, bounceMax: true } : {}),
+      ...(typeof it.roll === 'number' ? { roll: Math.max(0, Math.min(0.3, it.roll)) } : {}),
+      ...(it.iron === true ? { iron: true } : {}),
     };
   });
 }

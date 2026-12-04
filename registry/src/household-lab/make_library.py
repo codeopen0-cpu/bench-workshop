@@ -1,6 +1,6 @@
 # Writes library.json for the household physics lab (run: python make_library.py). Everyday things for
 # physics experiments at real sizes and weights: boxes and tubes, rolling things, sticks, clips,
-# weights, discs, surfaces that grip or slip, a stopwatch, and the stands, ramps and tracks to build
+# weights (the steel ones magnetic), discs, surfaces that grip or slip, a stopwatch, and the stands, ramps and tracks to build
 # with. (Strings, yarn and fishing line are the app's bands: select a part, Rubber band..., then
 # choose what it is made of. Rubber bands, springs, axles, wheels and the ruler are built in.)
 import json, math, os
@@ -64,7 +64,7 @@ parts.append(part("paper-towel-tube", "Paper towel tube", "An empty paper towel 
 parts.append(part("cardboard-circle", "Cardboard circle (10 cm)", "A disc cut from a cereal box or corrugated card, 10 cm across (4 g): a wheel (glue it on an axle in a straw sleeve), a spinning disc, a pulley.", 4, [cyl(5, 0.3, [0, 0.15, 0], CARD)], CARD))
 
 # ------------------------------------------------------------------------------------ rolling things
-parts.append(part("marble", "Marble", "A glass marble, 1.6 cm (5 g): heavy for its size, rolls far, clacks off things (bounce 0.6).", 5, [{"sphere": 0.8, "at": [0, 0.8, 0], "color": '#3a9ad9', "grip": 0.4, "bounce": 0.6}], '#3a9ad9'))
+parts.append(part("marble", "Marble", "A glass marble, 1.6 cm (5 g): heavy for its size, rolls far, clacks off things (bounce 0.6).", 5, [{"sphere": 0.8, "at": [0, 0.8, 0], "color": '#3a9ad9', "grip": 0.4, "bounce": 0.6, "roll": 0.001}], '#3a9ad9'))
 parts.append(part("ping-pong-ball", "Ping pong ball", "A ping pong ball, 4 cm (2.7 g): light, bouncy (0.85), easily stopped by air and bumps. (The simulation turns it as a solid ball; a real one is a thin shell and rolls a little slower down a slope.)", 2.7, [{"sphere": 2, "at": [0, 2, 0], "color": '#f7f3e9', "grip": 0.6, "bounce": 0.85}], '#f7f3e9'))
 # (a die-cast car's wheels turn on thin steel pins: about 0.1 x its load x the pin's 0.5 mm radius)
 car_wheels = [wheel_moving(f"w{i}", [x, 0.55, z], 0.55, 0.45, 0.6, '#222', friction=0.00005) for i, (x, z) in enumerate([(2.3, 1.75), (2.3, -1.75), (-2.3, 1.75), (-2.3, -1.75)])]
@@ -89,17 +89,17 @@ parts.append(stick("straw", "Drinking straw", "A plastic drinking straw, 20 cm x
 
 # ------------------------------------------------------------------------------------ clips
 parts.append(part("binder-clip", "Binder clip (medium)", "A medium binder clip, 3.2 cm (7 g): clamps card to a stand, holds a string, adds a little weight.", 7,
-                  [box(3.2, 1.0, 1.6, [0, 0.5, 0], '#1e1e1e'), box(0.08, 2.2, 1.4, [1.3, 1.6, 0], '#c0c4c8', rot=[0, 0, -25], collide=False), box(0.08, 2.2, 1.4, [-1.3, 1.6, 0], '#c0c4c8', rot=[0, 0, 25], collide=False)], '#1e1e1e'))
+                  [box(3.2, 1.0, 1.6, [0, 0.5, 0], '#1e1e1e', iron=True), box(0.08, 2.2, 1.4, [1.3, 1.6, 0], '#c0c4c8', rot=[0, 0, -25], collide=False), box(0.08, 2.2, 1.4, [-1.3, 1.6, 0], '#c0c4c8', rot=[0, 0, 25], collide=False)], '#1e1e1e'))
 parts.append(part("paper-clip", "Paper clip", "A steel paper clip, 3.3 cm (0.5 g): a tiny weight, a hook for a string, a pointer.", 0.5,
-                  [box(3.3, 0.08, 0.9, [0, 0.04, 0], '#c0c4c8', grip=0.4)], '#c0c4c8'))
+                  [box(3.3, 0.08, 0.9, [0, 0.04, 0], '#c0c4c8', grip=0.4, iron=True)], '#c0c4c8'))
 parts.append(part("clothespin", "Clothespin", "A wooden clothespin, 7.2 cm (5 g): clips a string to a stand, holds a card upright, a small block.", 5,
                   [box(7.2, 0.45, 1.0, [0, 0.225, 0], WOOD), box(7.2, 0.45, 1.0, [0, 0.75, 0], WOOD), box(1.2, 0.12, 1.02, [0.6, 0.5, 0], '#b0b4b8', collide=False)], WOOD))
 
 # ------------------------------------------------------------------------------------ weights
 parts.append(part("washer", "Steel washer (1 in)", "A 1 inch steel fender washer (7 g): stack them as weights, glue them to a spinning disc's rim to change how hard it is to spin, hang them on a string.", 7,
-                  [cyl(1.27, 0.15, [0, 0.075, 0], STEEL), cyl(0.42, 0.16, [0, 0.075, 0], '#2b2d33', collide=False)], STEEL))
+                  [cyl(1.27, 0.15, [0, 0.075, 0], STEEL, iron=True), cyl(0.42, 0.16, [0, 0.075, 0], '#2b2d33', collide=False)], STEEL))
 parts.append(part("hex-nut", "Hex nut (M10)", "A steel M10 nut (11 g): a small heavy weight, a pendulum bob, a counterweight.", 11,
-                  [cyl(0.95, 0.8, [0, 0.4, 0], STEEL), cyl(0.5, 0.82, [0, 0.4, 0], '#2b2d33', collide=False)], STEEL))
+                  [cyl(0.95, 0.8, [0, 0.4, 0], STEEL, iron=True), cyl(0.5, 0.82, [0, 0.4, 0], '#2b2d33', collide=False)], STEEL))
 parts.append(part("coin-stack", "Coins taped together (5 quarters)", "Five US quarters taped into a stack (28 g): a handy known weight (each is 5.67 g).", 28.35,
                   [cyl(1.21, 0.875, [0, 0.4375, 0], '#c7cbd1'), cyl(1.215, 0.3, [0, 0.44, 0], '#e8d9a6', collide=False)], '#c7cbd1'))
 for g in (20, 50, 100):
@@ -110,20 +110,21 @@ for g in (20, 50, 100):
 # ------------------------------------------------------------------------------------ discs
 parts.append(part("cd", "CD", "A compact disc, 12 cm across (16 g): a spinning disc (see the Spinning disc stand), a wheel, a smooth platform.", 16,
                   [cyl(6, 0.12, [0, 0.06, 0], '#dfe6ee', grip=0.4), cyl(0.75, 0.13, [0, 0.06, 0], '#5d6d7e', collide=False), cyl(2.2, 0.125, [0, 0.06, 0], '#b8c4d0', collide=False)], '#dfe6ee'))
-lid = [cyl(3.5, 0.1, [0, 0.95, 0], '#7f8c8d')]
+lid = [cyl(3.5, 0.1, [0, 0.95, 0], '#7f8c8d', iron=True)]
 for i in range(20):  # (20 flats round its rim: on its edge it rolls from any slope over about 9 degrees)
     a = 2 * math.pi * i / 20
-    lid.append(box(0.08, 1.0, 2 * math.pi * 3.5 / 20 * 1.08, [3.46 * math.cos(a), 0.5, 3.46 * math.sin(a)], '#7f8c8d', rot=[0, -math.degrees(a), 0]))
+    lid.append(box(0.08, 1.0, 2 * math.pi * 3.5 / 20 * 1.08, [3.46 * math.cos(a), 0.5, 3.46 * math.sin(a)], '#7f8c8d', rot=[0, -math.degrees(a), 0], iron=True))
 parts.append(part("jar-lid", "Jar lid", "A metal jar lid, 7 cm across and 1 cm deep (15 g), lying top up: a wheel with its weight at the rim (glue it on an axle on its edge), a dish, a spinning top's body.", 15, lid, '#7f8c8d'))
 
 # ------------------------------------------------------------------------------------ surfaces
-def liner(id_, name, desc, grip, color, t, mass):
-    return part(id_, name, desc, mass, [box(40, t, 6, [0, t / 2, 0], color, grip=grip)], color)
+def liner(id_, name, desc, grip, color, t, mass, roll):
+    # roll: its rolling resistance (a marble on felt sinks in a little and stops soon)
+    return part(id_, name, desc, mass, [box(40, t, 6, [0, t / 2, 0], color, grip=grip, roll=roll)], color)
 
-parts.append(liner("liner-wax-paper", "Track liner: wax paper", "A 40 x 6 cm strip of wax paper to lay in a ramp or track (grip 0.1): things slide on it almost freely. Compare it with the felt and foil strips.", 0.1, '#f2efe4', 0.04, 2))
-parts.append(liner("liner-foil", "Track liner: aluminium foil", "A 40 x 6 cm strip of kitchen foil (grip 0.35): smooth and slippery, but less than wax paper.", 0.35, '#d5d8dc', 0.04, 3))
-parts.append(liner("liner-masking-tape", "Track liner: masking tape", "A 40 x 6 cm strip of masking tape, sticky side down (grip 0.8): papery and a little grippy.", 0.8, '#efe3b8', 0.04, 3))
-parts.append(liner("liner-felt", "Track liner: felt", "A 40 x 6 cm strip of craft felt (grip 1.0): soft and grippy: sliding things stop quickly, and it soaks up bounces.", 1.0, '#2e86c1', 0.15, 8))
+parts.append(liner("liner-wax-paper", "Track liner: wax paper", "A 40 x 6 cm strip of wax paper to lay in a ramp or track (grip 0.1): things slide on it almost freely. Compare it with the felt and foil strips. Smooth for rolling too (rolling resistance 0.003).", 0.1, '#f2efe4', 0.04, 2, 0.003))
+parts.append(liner("liner-foil", "Track liner: aluminium foil", "A 40 x 6 cm strip of kitchen foil (grip 0.35): smooth and slippery, but less than wax paper (rolling resistance 0.004).", 0.35, '#d5d8dc', 0.04, 3, 0.004))
+parts.append(liner("liner-masking-tape", "Track liner: masking tape", "A 40 x 6 cm strip of masking tape, sticky side down (grip 0.8): papery and a little grippy (rolling resistance 0.01: a marble slows on it).", 0.8, '#efe3b8', 0.04, 3, 0.01))
+parts.append(liner("liner-felt", "Track liner: felt", "A 40 x 6 cm strip of craft felt (grip 1.0): soft and grippy: sliding things stop quickly, it soaks up bounces, and a marble rolling onto it stops within a hand's width (rolling resistance 0.08).", 1.0, '#2e86c1', 0.15, 8, 0.08))
 
 # ------------------------------------------------------------------------------------ tools
 parts.append(part("stopwatch", "Stopwatch", "A stopwatch that counts the simulation's own time (so it's right however fast the bench runs). Its buttons are in the run panel: Start/Stop, Lap (keeps the time and goes on: time ten swings of a pendulum) and Reset. Its status lists the laps. (The ruler is the toolbar's Ruler.)", 60,
@@ -141,9 +142,9 @@ parts.append(part("pendulum-frame", "Pendulum frame", "A wooden frame: a base 30
 parts.append(part("ring-stand", "Support stand", "A lab-style stand: a heavy base (15 x 10 cm), a 40 cm upright and a 15 cm arm at the top with a hook at its end (650 g). For hanging a pendulum or a spring, holding a ramp's top end, or clipping a card to.", 650,
                   [box(15, 1.2, 10, [0, 0.6, 0], '#34495e'), cyl(0.6, 40, [-5, 21.2, 0], '#bdc3c7'), cyl(0.5, 15, [2, 40.5, 0], '#bdc3c7', rot=[0, 0, 90]), box(0.25, 1.2, 0.25, [9.2, 39.4, 0], '#7f8c8d', collide=False)], '#34495e'))
 parts.append(part("cup-hook", "Cup hook", "A small screw-in cup hook (3 g): glue it to a frame, a box or a board, and tie a string to it (Rubber band..., from the hook's tip).", 3,
-                  [cyl(0.25, 0.3, [0, 0.15, 0], '#d4ac0d'), cyl(0.07, 1.2, [0, 0.9, 0], '#d4ac0d', collide=False), box(0.6, 0.12, 0.12, [0.25, 1.5, 0], '#d4ac0d', collide=False), cyl(0.07, 0.4, [0.55, 1.35, 0], '#d4ac0d', collide=False)], '#d4ac0d'))
+                  [cyl(0.25, 0.3, [0, 0.15, 0], '#d4ac0d', iron=True), cyl(0.07, 1.2, [0, 0.9, 0], '#d4ac0d', collide=False), box(0.6, 0.12, 0.12, [0.25, 1.5, 0], '#d4ac0d', collide=False), cyl(0.07, 0.4, [0.55, 1.35, 0], '#d4ac0d', collide=False)], '#d4ac0d'))
 parts.append(part("anchor", "Anchor weight", "A heavy steel block with an eye on top (5 x 3 x 5 cm, 600 g): an anchor point that stays put, to tie strings and bands to, or a heavy load.", 600,
-                  [box(5, 3, 5, [0, 1.5, 0], '#5d6d7e'), box(0.25, 1.0, 1.0, [0, 3.5, 0], '#7f8c8d', collide=False)], '#5d6d7e'))
+                  [box(5, 3, 5, [0, 1.5, 0], '#5d6d7e', iron=True), box(0.25, 1.0, 1.0, [0, 3.5, 0], '#7f8c8d', collide=False)], '#5d6d7e'))
 
 # ------------------------------------------------------------------------------------ ramps and tracks
 def rails(L, W, t, rh, at_y, color):
@@ -200,15 +201,16 @@ parts.append(part("spinning-disc", "Spinning disc stand", "A CD spinning flat on
 
 lib = {
     "format": "bench-library", "formatVersion": 1,
-    "id": "household-lab", "name": "Household physics lab", "version": "1.0.0", "author": "Bench Workshop", "owner": "codeopen0-cpu",
-    "description": "Everyday things for physics experiments, at their real sizes and weights: boxes and tubes, marbles, ping pong balls, a toy car, a hollow can and a solid cylinder, sticks, clips, washers, nuts and coins, pendulum weights, CDs and jar lids, track liners that slip or grip (wax paper, foil, tape, felt), a stopwatch, and the stands, frames, ramps, curved tracks, straw-sleeve axles and carts to build with. Strings are the app's own: select a part, Rubber band..., then make it Cotton string, Yarn or Fishing line.",
-    "category": "Physics lab", "needsApp": "0.17.4", "code": "device.js",
+    "id": "household-lab", "name": "Household physics lab", "version": "1.0.1", "author": "Bench Workshop", "owner": "codeopen0-cpu",
+    "description": "Everyday things for physics experiments, at their real sizes and weights: boxes and tubes, marbles, ping pong balls, a toy car, a hollow can and a solid cylinder, sticks, clips, washers, nuts and coins, pendulum weights, CDs and jar lids, track liners that slip or grip (wax paper, foil, tape, felt), a stopwatch, and the stands, frames, ramps, curved tracks, straw-sleeve axles and carts to build with. Strings are the app's own: select a part, Rubber band..., then make it Cotton string, Yarn or Fishing line. The steel things (paper and binder clips, washers, nuts, the jar lid, the cup hook and the anchor) are magnetic: the app's magnets (Magnets, in the parts list) pick them up.",
+    "category": "Physics lab", "needsApp": "0.17.8", "code": "device.js",
     "parts": parts,
     "examples": [
         {"name": "Pendulum and stopwatch", "description": "A 50 g weight on a 30 cm cotton string, swinging from the frame's hook. Press Run, then time 10 swings with the stopwatch (Start, then Lap at each return). A pendulum's swing depends on its length, not its weight: swap the bob and see.", "file": "examples/pendulum.bench"},
         {"name": "Track liners: what slides farthest", "description": "Three ramps at the same slope, lined with wax paper, foil and felt, each with the same wooden block at the top. Press Run: one slides off, one creeps, one stays.", "file": "examples/liners.bench"},
         {"name": "Rolling race: hollow can vs solid cylinder", "description": "The same size, different insides, side by side at the top of a slope. Press Run: the solid one wins, as it always does, whatever they weigh.", "file": "examples/rolling-race.bench"},
         {"name": "Marbles on the curved track", "description": "A marble and a ping pong ball let go high on a quarter-circle track: they roll down, across, and back up the other way. Press Run.", "file": "examples/curved-track.bench"},
+        {"name": "Magnet: what it picks up", "description": "A neodymium block magnet with a paper clip, a washer, a nut, a jar lid and a stack of quarters around it. Press Run: the steel things snap to it; the coins (copper and nickel) don't. Then pick the magnet up with the hand and see what comes along.", "file": "examples/magnet.bench"},
         {"name": "Spinning disc with washers", "description": "A CD on a spinning stand with four washers glued at its rim. Press Run and fling it round by its edge with the hand; then move the washers to the middle and try again.", "file": "examples/spinning-disc.bench"},
     ],
 }

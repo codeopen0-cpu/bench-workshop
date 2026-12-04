@@ -28,6 +28,25 @@ export interface ColliderDef {
   frictionMax?: boolean;
   /** its bounce is the higher of its own and what it hits (a ping pong ball bounces off wood) */
   bounceMax?: boolean;
+  /** rolling resistance of its surface (coefficient: the share of the load that holds back a roll;
+   *  default 0.002, hard and smooth; a rubber tyre 0.012, felt 0.08): the softer of two decides */
+  roll?: number;
+  /** this shape is the steel of a body that has `iron` (magnets pull on these shapes; with none
+   *  marked, on all its shapes) */
+  iron?: boolean;
+}
+
+/** A permanent magnet (magnets.ts): a dipole along `axis` (body frame, its north pole's way) at
+ *  `at`. Two magnets pull or push and turn each other; a magnet pulls steel. */
+export interface MagnetDef {
+  at: V3;
+  axis: V3;
+  /** its magnetic moment, A*m^2 (remanence x volume / mu0: an N42 10 x 3 mm disc is about 0.24) */
+  moment: number;
+  /** how hard it holds onto a thick steel plate, touching, pole on (as sold: "pull force"), N */
+  pull: number;
+  /** how fast the pull falls off as a gap opens, cm (about its pole face's size) */
+  reach: number;
 }
 
 /** One rigid piece of a part. A servo has two: the case and the horn (joined by a motor). */
@@ -38,6 +57,11 @@ export interface BodyDef {
   mass: number; // grams
   colliders: ColliderDef[];
   visual: THREE.Object3D; // drawn in the body's frame
+  /** it's a magnet (magnets.ts) */
+  magnet?: MagnetDef;
+  /** it's steel or iron: magnets pull it. Its steel's volume, cm^3 (a small piece is pulled less
+   *  than a thick plate) */
+  iron?: number;
 }
 
 export interface ActuatorSpec {
@@ -128,6 +152,10 @@ export interface EscapementDef {
   /** its swing at the start, degrees either side (a nudge to set it going) */
   startDeg: number;
   kind: 'pendulum' | 'balance';
+  /** a pendulum's anchor: how far either side of the middle (degrees) its pallets stay in the teeth
+   *  (their locking faces are arcs round its pivot). Swung further, they come off the teeth and the
+   *  wheel runs free. (A balance's lever is held by its banking: always in.) */
+  clearDeg?: number;
 }
 
 export interface ParamDef {

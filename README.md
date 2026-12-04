@@ -80,6 +80,12 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   weights for experiments: marbles, ping pong balls, a toy car, a hollow can and a solid cylinder,
   sticks, clips, washers and coins, CDs, track liners that slip or grip, a stopwatch, stands,
   frames, ramps, curved tracks, straw-sleeve axles and a cart.
+- **Magnets and rolling:** neodymium disc and block magnets and a school bar magnet, as strong as
+  their size and grade make them: they pull or push each other and turn to line up, and pick up
+  steel (steel blocks, plates, rods and balls, and library parts marked steel), holding on until
+  pulled harder than their pull. Round things slow down as they roll, by what they roll on: a marble
+  rolls metres on wood, a rubber tyre needs a push to keep going, felt stops a marble in a hand's
+  width.
 - **Batteries that run down:** what a run uses is gone at the next run, and they lose charge on the
   shelf between sessions (NiMH fast, lithium hardly). Battery time (project settings) speeds it up to
   watch a pack go flat.

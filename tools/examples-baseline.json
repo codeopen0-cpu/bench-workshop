@@ -1,6 +1,6 @@
 {
  "seconds": 8,
- "saved": "2026-12-02T22:02:16.553Z",
+ "saved": "2026-12-04T08:32:26.666Z",
  "results": [
   {
    "id": "app/Bluetooth face (UNO R4)",
@@ -905,6 +905,56 @@
    },
    "simSeconds": 7.999999999999866,
    "wallMs": 6611
+  },
+  {
+   "id": "household-lab/Magnet: what it picks up",
+   "name": "Magnet: what it picks up",
+   "opened": true,
+   "problems": [],
+   "warnings": [],
+   "errors": [],
+   "serial": {},
+   "lastLine": {},
+   "pieces": {
+    "Block magnet": {
+     "moved": 0.3,
+     "maxAway": 0.3,
+     "up": 1,
+     "fell": false
+    },
+    "Paper clip": {
+     "moved": 0.4,
+     "maxAway": 0.4,
+     "up": 1,
+     "fell": false
+    },
+    "Washer": {
+     "moved": 0.1,
+     "maxAway": 0.1,
+     "up": 1,
+     "fell": false
+    },
+    "Nut": {
+     "moved": 0.6,
+     "maxAway": 0.6,
+     "up": 1,
+     "fell": false
+    },
+    "Jar lid": {
+     "moved": 0.5,
+     "maxAway": 0.5,
+     "up": 1,
+     "fell": false
+    },
+    "Quarters": {
+     "moved": 0.1,
+     "maxAway": 0.1,
+     "up": 1,
+     "fell": false
+    }
+   },
+   "simSeconds": 7.999999999999866,
+   "wallMs": 11910
   },
   {
    "id": "household-lab/Marbles on the curved track",

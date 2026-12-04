@@ -32,3 +32,20 @@ export function kickTwist(rb: RB, timp: V, p?: V) {
     kicks.list.push({ h: rb.handle, f: null, t: new THREE.Vector3(timp.x, timp.y, timp.z), p: new THREE.Vector3(at.x, at.y, at.z) });
   }
 }
+
+/** A steady push (force, g*cm/s^2) for this step only, at p: the engine works it in with the contacts,
+ *  so a magnet holding steel presses it on (and a contact isn't taken for a collision, as a kick is).
+ *  Whoever pushes this way clears the body's forces at the start of each step. Listed as the impulse
+ *  it gives over the step (dt). */
+export function pushAt(rb: RB, f: V, p: V, dt: number) {
+  rb.addForceAtPoint(f, p, true);
+  if (kicks.on) kicks.list.push({ h: rb.handle, f: new THREE.Vector3(f.x * dt, f.y * dt, f.z * dt), t: null, p: new THREE.Vector3(p.x, p.y, p.z) });
+}
+
+export function pushTwist(rb: RB, t: V, dt: number, p?: V) {
+  rb.addTorque(t, true);
+  if (kicks.on) {
+    const at = p ?? rb.worldCom();
+    kicks.list.push({ h: rb.handle, f: null, t: new THREE.Vector3(t.x * dt, t.y * dt, t.z * dt), p: new THREE.Vector3(at.x, at.y, at.z) });
+  }
+}

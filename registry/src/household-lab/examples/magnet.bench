@@ -1,0 +1,124 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Magnet: what it picks up",
+ "parts": [
+  {
+   "uid": "mag",
+   "type": "magnet-block",
+   "name": "Block magnet",
+   "params": {
+    "w": 2,
+    "d": 1,
+    "t": 0.5,
+    "grade": "N42",
+    "north": "out"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "clip",
+   "type": "household-lab/paper-clip",
+   "name": "Paper clip",
+   "params": {},
+   "parent": null,
+   "pos": [
+    2.4,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "washer",
+   "type": "household-lab/washer",
+   "name": "Washer",
+   "params": {},
+   "parent": null,
+   "pos": [
+    -2.6,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "nut",
+   "type": "household-lab/hex-nut",
+   "name": "Nut",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    1.8
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "lid",
+   "type": "household-lab/jar-lid",
+   "name": "Jar lid",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    -5
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "coins",
+   "type": "household-lab/coin-stack",
+   "name": "Quarters",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    3.2
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": []
+}

@@ -92,6 +92,8 @@ interface EscState {
   osc: JointRec;
   /** its natural swing (rad/s), once known */
   omegaN?: number;
+  /** its pallets are off the teeth (swung past their arcs): the wheel runs free */
+  free?: boolean;
   /** the escape wheel's angle, counted on; the way its train turns it; where it and the oscillator
    *  were when this push began */
   wheelLast: number;
@@ -620,6 +622,26 @@ export class ElasticSim {
     // 125, a plain clock's; without them the escapement's pushes would swing it ever higher
     if (e.def.kind === 'pendulum' && e.omegaN && io > 0) swingBy((-2 * 0.004 * e.omegaN * wo * this.dt) / io);
     e.ampNow = Math.max(e.ampNow, Math.abs(th));
+    // Swung (or pushed by hand) past the ends of its pallets' locking arcs: they are off the teeth,
+    // nothing holds the wheel, and the train runs free (the spring unwinding fast) until a pallet
+    // comes back in and a tooth drops onto its locking face again.
+    if (e.def.clearDeg !== undefined && Math.abs(th) > (e.def.clearDeg * Math.PI) / 180) {
+      e.engaged = false;
+      if (!e.free) {
+        e.free = true;
+        this.lock(e, false);
+        console.info(`[escapement] ${e.view.inst.name}: swung ${((th * 180) / Math.PI).toFixed(0)} deg, past its pallets' ${e.def.clearDeg} deg: they are off the teeth and the wheel runs free`);
+        if (!e.told.has('free')) {
+          e.told.add('free');
+          this.log(`${e.view.inst.name}: its anchor swung past the escape wheel's teeth: nothing holds the train, so it runs free until the pallets come back in`, 'warn');
+        }
+      }
+      return;
+    }
+    if (e.free) {
+      e.free = false;
+      console.info(`[escapement] ${e.view.inst.name}: its pallets are back in the teeth`);
+    }
     if (Math.abs(th) >= e.phi) {
       e.engaged = false;
       this.lock(e, true);

@@ -7,6 +7,7 @@ import { boxMesh, cylMesh, group, mesh } from './geo';
 import { servoCaseLook, servoHornLook, servoLeadLook } from './servoLook';
 import type { BodyDef, PartBuild, PartType, Q4, V3 } from './types';
 import { ELASTIC, FROM_BLOCK, flexBuild, longest } from './elastic';
+import { MAGNETS } from './magnets';
 
 const MATERIALS: Record<string, { label: string; density: number }> = {
   plastic: { label: 'Plastic / PLA (1.24 g/cm3)', density: 1.24 },
@@ -21,6 +22,12 @@ const materialOptions = Object.entries(MATERIALS).map(([value, m]) => ({ value, 
 const ROT_Y_TO_Z: Q4 = [Math.SQRT1_2, 0, 0, Math.SQRT1_2]; // +90 deg about X: the body's Y axis becomes Z
 
 const boxVolume = (w: number, h: number, d: number) => w * h * d;
+
+/** steel: magnets pull it (every piece, by its steel's volume) */
+function steely(build: PartBuild, material: string): PartBuild {
+  if (material === 'steel') for (const b of build.bodies) b.iron = b.mass / MATERIALS.steel.density;
+  return build;
+}
 
 /** "Bends": rigid (as always), as its own material, or as a springy one (parts/elastic.ts) */
 const bendParam = {
@@ -64,7 +71,7 @@ const block: PartType = {
     { key: 'color', label: 'Colour', kind: 'color' },
   ],
   defaults: { w: 6, h: 3, d: 4, material: 'wood', flex: 'rigid', color: '#c98a4b' },
-  build: (p) => bendingOf(p) ? bendyBlock(p) : ({
+  build: (p) => steely(bendingOf(p) ? bendyBlock(p) : {
     bodies: [
       {
         name: 'body',
@@ -75,7 +82,7 @@ const block: PartType = {
       },
     ],
     joints: [],
-  }),
+  }, p.material),
 };
 
 const plate: PartType = {
@@ -101,11 +108,11 @@ const rod: PartType = {
     { key: 'color', label: 'Colour', kind: 'color' },
   ],
   defaults: { r: 0.4, len: 8, material: 'aluminium', flex: 'rigid', color: '#b0b6c2' },
-  build: (p) => bendingOf(p) ? flexBuild({
+  build: (p) => steely(bendingOf(p) ? flexBuild({
     geometry: new THREE.CylinderGeometry(p.r, p.r, p.len, 24, 24).translate(0, p.len / 2, 0), color: p.color,
     min: [-p.r, 0, -p.r], max: [p.r, p.len, p.r], axis: 1, mass: Math.PI * p.r * p.r * p.len * MATERIALS[p.material].density,
     material: bendingOf(p)!, section: { kind: 'rod', r: p.r }, pieces: 6,
-  }) : ({
+  }) : {
     bodies: [
       {
         name: 'body',
@@ -116,7 +123,7 @@ const rod: PartType = {
       },
     ],
     joints: [],
-  }),
+  }, p.material),
 };
 
 const ball: PartType = {
@@ -131,18 +138,19 @@ const ball: PartType = {
     { key: 'color', label: 'Colour', kind: 'color' },
   ],
   defaults: { r: 2, material: 'plastic', color: '#e05d5d' },
-  build: (p) => ({
+  build: (p) => steely({
     bodies: [
       {
         name: 'body',
         pos: [0, p.r, 0],
         mass: (4 / 3) * Math.PI * p.r ** 3 * MATERIALS[p.material].density,
-        colliders: [{ shape: { kind: 'ball', radius: p.r }, restitution: 0.4 }],
+        // (rolling resistance by what it's made of: a steel ball rolls furthest, a foam one stops soon)
+        colliders: [{ shape: { kind: 'ball', radius: p.r }, restitution: 0.4, roll: ({ steel: 0.0015, aluminium: 0.0015, plastic: 0.003, wood: 0.003, cardboard: 0.01, foam: 0.04 } as Record<string, number>)[p.material] ?? 0.003 }],
         visual: mesh(new THREE.SphereGeometry(p.r, 32, 20), p.color),
       },
     ],
     joints: [],
-  }),
+  }, p.material),
 };
 
 // ---------------------------------------------------------------------------------------- motion
@@ -169,7 +177,8 @@ const wheel: PartType = {
           name: 'body',
           pos: [0, p.width / 2, 0],
           mass: 22 * (p.r / 3.3) ** 2 * (p.width / 2.6),
-          colliders: [{ shape: { kind: 'cylinder', halfHeight: p.width / 2, radius: p.r }, friction: p.grip }],
+          // (a rubber tyre gives as it rolls: rolling resistance 0.012, as on a hard floor)
+          colliders: [{ shape: { kind: 'cylinder', halfHeight: p.width / 2, radius: p.r }, friction: p.grip, roll: 0.012 }],
           visual: group(tyre, hub, spoke),
         },
       ],
@@ -397,7 +406,7 @@ const protoBoard: PartType = {
   }),
 };
 
-export const PARTS: PartType[] = [block, plate, rod, ball, wheel, caster, sg90, mg996, ttMotor, ...POWER, protoBoard, ...ELECTRONICS];
+export const PARTS: PartType[] = [block, plate, rod, ball, ...MAGNETS, wheel, caster, sg90, mg996, ttMotor, ...POWER, protoBoard, ...ELECTRONICS];
 export const PART_BY_ID = new Map(PARTS.map((p) => [p.id, p]));
 /** Add part types made elsewhere (the example kit, imported boards); a type already there is replaced. */
 export function registerParts(types: PartType[]) {
@@ -415,4 +424,4 @@ export function unregisterParts(ids: string[]) {
     PART_BY_ID.delete(id);
   }
 }
-export const CATEGORIES = ['Structure', 'Motion', 'Power', 'Boards', 'Electronics', 'Modules', 'Sensors', 'Courses', 'My boards'];
+export const CATEGORIES = ['Structure', 'Magnets', 'Motion', 'Power', 'Boards', 'Electronics', 'Modules', 'Sensors', 'Courses', 'My boards'];

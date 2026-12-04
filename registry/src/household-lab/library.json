@@ -3,12 +3,12 @@
  "formatVersion": 1,
  "id": "household-lab",
  "name": "Household physics lab",
- "version": "1.0.0",
+ "version": "1.0.1",
  "author": "Bench Workshop",
  "owner": "codeopen0-cpu",
- "description": "Everyday things for physics experiments, at their real sizes and weights: boxes and tubes, marbles, ping pong balls, a toy car, a hollow can and a solid cylinder, sticks, clips, washers, nuts and coins, pendulum weights, CDs and jar lids, track liners that slip or grip (wax paper, foil, tape, felt), a stopwatch, and the stands, frames, ramps, curved tracks, straw-sleeve axles and carts to build with. Strings are the app's own: select a part, Rubber band..., then make it Cotton string, Yarn or Fishing line.",
+ "description": "Everyday things for physics experiments, at their real sizes and weights: boxes and tubes, marbles, ping pong balls, a toy car, a hollow can and a solid cylinder, sticks, clips, washers, nuts and coins, pendulum weights, CDs and jar lids, track liners that slip or grip (wax paper, foil, tape, felt), a stopwatch, and the stands, frames, ramps, curved tracks, straw-sleeve axles and carts to build with. Strings are the app's own: select a part, Rubber band..., then make it Cotton string, Yarn or Fishing line. The steel things (paper and binder clips, washers, nuts, the jar lid, the cup hook and the anchor) are magnetic: the app's magnets (Magnets, in the parts list) pick them up.",
  "category": "Physics lab",
- "needsApp": "0.17.4",
+ "needsApp": "0.17.8",
  "code": "device.js",
  "parts": [
   {
@@ -624,7 +624,8 @@
      ],
      "color": "#3a9ad9",
      "grip": 0.4,
-     "bounce": 0.6
+     "bounce": 0.6,
+     "roll": 0.001
     }
    ]
   },
@@ -1541,7 +1542,8 @@
       0.5,
       0
      ],
-     "color": "#1e1e1e"
+     "color": "#1e1e1e",
+     "iron": true
     },
     {
      "box": [
@@ -1602,7 +1604,8 @@
       0
      ],
      "color": "#c0c4c8",
-     "grip": 0.4
+     "grip": 0.4,
+     "iron": true
     }
    ]
   },
@@ -1672,7 +1675,8 @@
       0.075,
       0
      ],
-     "color": "#9aa3ad"
+     "color": "#9aa3ad",
+     "iron": true
     },
     {
      "cyl": [
@@ -1706,7 +1710,8 @@
       0.4,
       0
      ],
-     "color": "#9aa3ad"
+     "color": "#9aa3ad",
+     "iron": true
     },
     {
      "cyl": [
@@ -1927,7 +1932,8 @@
       0.95,
       0
      ],
-     "color": "#7f8c8d"
+     "color": "#7f8c8d",
+     "iron": true
     },
     {
      "box": [
@@ -1945,7 +1951,8 @@
       0,
       -0.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -1963,7 +1970,8 @@
       0,
       -18.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -1981,7 +1989,8 @@
       0,
       -36.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -1999,7 +2008,8 @@
       0,
       -54.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2017,7 +2027,8 @@
       0,
       -72.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2035,7 +2046,8 @@
       0,
       -90.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2053,7 +2065,8 @@
       0,
       -108.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2071,7 +2084,8 @@
       0,
       -126.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2089,7 +2103,8 @@
       0,
       -144.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2107,7 +2122,8 @@
       0,
       -162.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2125,7 +2141,8 @@
       0,
       -180.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2143,7 +2160,8 @@
       0,
       -198.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2161,7 +2179,8 @@
       0,
       -216.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2179,7 +2198,8 @@
       0,
       -234.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2197,7 +2217,8 @@
       0,
       -252.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2215,7 +2236,8 @@
       0,
       -270.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2233,7 +2255,8 @@
       0,
       -288.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2251,7 +2274,8 @@
       0,
       -306.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2269,7 +2293,8 @@
       0,
       -324.0,
       0
-     ]
+     ],
+     "iron": true
     },
     {
      "box": [
@@ -2287,14 +2312,15 @@
       0,
       -342.0,
       0
-     ]
+     ],
+     "iron": true
     }
    ]
   },
   {
    "id": "liner-wax-paper",
    "name": "Track liner: wax paper",
-   "description": "A 40 x 6 cm strip of wax paper to lay in a ramp or track (grip 0.1): things slide on it almost freely. Compare it with the felt and foil strips.",
+   "description": "A 40 x 6 cm strip of wax paper to lay in a ramp or track (grip 0.1): things slide on it almost freely. Compare it with the felt and foil strips. Smooth for rolling too (rolling resistance 0.003).",
    "swatch": "#f2efe4",
    "mass": 2,
    "shape": [
@@ -2310,14 +2336,15 @@
       0
      ],
      "color": "#f2efe4",
-     "grip": 0.1
+     "grip": 0.1,
+     "roll": 0.003
     }
    ]
   },
   {
    "id": "liner-foil",
    "name": "Track liner: aluminium foil",
-   "description": "A 40 x 6 cm strip of kitchen foil (grip 0.35): smooth and slippery, but less than wax paper.",
+   "description": "A 40 x 6 cm strip of kitchen foil (grip 0.35): smooth and slippery, but less than wax paper (rolling resistance 0.004).",
    "swatch": "#d5d8dc",
    "mass": 3,
    "shape": [
@@ -2333,14 +2360,15 @@
       0
      ],
      "color": "#d5d8dc",
-     "grip": 0.35
+     "grip": 0.35,
+     "roll": 0.004
     }
    ]
   },
   {
    "id": "liner-masking-tape",
    "name": "Track liner: masking tape",
-   "description": "A 40 x 6 cm strip of masking tape, sticky side down (grip 0.8): papery and a little grippy.",
+   "description": "A 40 x 6 cm strip of masking tape, sticky side down (grip 0.8): papery and a little grippy (rolling resistance 0.01: a marble slows on it).",
    "swatch": "#efe3b8",
    "mass": 3,
    "shape": [
@@ -2356,14 +2384,15 @@
       0
      ],
      "color": "#efe3b8",
-     "grip": 0.8
+     "grip": 0.8,
+     "roll": 0.01
     }
    ]
   },
   {
    "id": "liner-felt",
    "name": "Track liner: felt",
-   "description": "A 40 x 6 cm strip of craft felt (grip 1.0): soft and grippy: sliding things stop quickly, and it soaks up bounces.",
+   "description": "A 40 x 6 cm strip of craft felt (grip 1.0): soft and grippy: sliding things stop quickly, it soaks up bounces, and a marble rolling onto it stops within a hand's width (rolling resistance 0.08).",
    "swatch": "#2e86c1",
    "mass": 8,
    "shape": [
@@ -2379,7 +2408,8 @@
       0
      ],
      "color": "#2e86c1",
-     "grip": 1.0
+     "grip": 1.0,
+     "roll": 0.08
     }
    ]
   },
@@ -2676,7 +2706,8 @@
       0.15,
       0
      ],
-     "color": "#d4ac0d"
+     "color": "#d4ac0d",
+     "iron": true
     },
     {
      "cyl": [
@@ -2738,7 +2769,8 @@
       1.5,
       0
      ],
-     "color": "#5d6d7e"
+     "color": "#5d6d7e",
+     "iron": true
     },
     {
      "box": [
@@ -4209,6 +4241,11 @@
    "name": "Marbles on the curved track",
    "description": "A marble and a ping pong ball let go high on a quarter-circle track: they roll down, across, and back up the other way. Press Run.",
    "file": "examples/curved-track.bench"
+  },
+  {
+   "name": "Magnet: what it picks up",
+   "description": "A neodymium block magnet with a paper clip, a washer, a nut, a jar lid and a stack of quarters around it. Press Run: the steel things snap to it; the coins (copper and nickel) don't. Then pick the magnet up with the hand and see what comes along.",
+   "file": "examples/magnet.bench"
   },
   {
    "name": "Spinning disc with washers",
