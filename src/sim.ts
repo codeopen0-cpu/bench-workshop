@@ -7,6 +7,7 @@ import { Mechanics, invInertia as invInertiaOf } from './mechanics';
 import { ElasticSim, type BandDef } from './elastic';
 import { MagnetSim, type MagnetBody, type SteelBody } from './magnets';
 import { drawThruster, stepThruster, type Thruster } from './thrusters';
+import { FluidSim, type FluidOptions } from './fluid';
 import { placeTrackLinks, type TrackLook } from './parts/mechanics';
 import * as THREE from 'three';
 import { GRAVITY, KGCM, type ActuatorSpec, type JointDef, type Shape } from './parts/types';
@@ -155,6 +156,8 @@ export class Sim {
     private log: (msg: string, level?: 'info' | 'warn' | 'bad') => void,
     belts: { a: string; b: string }[] = [],
     bands: BandDef[] = [],
+    /** water: the drops' size and how many there can be; the water parts (filled at the first step) */
+    water: FluidOptions & { blocks: PartView[] } = { size: 0.6, cap: 4000, blocks: [] },
   ) {
     this.world = new R.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = STEP;
@@ -191,7 +194,8 @@ export class Sim {
     for (const v of views) for (const b of v.bodies.keys()) parent.set(keyOf(v.inst.uid, b), keyOf(v.inst.uid, b));
     for (const v of views) {
       const mount = keyOf(v.inst.uid, v.mountBody);
-      if (v.inst.parent) union(mount, keyOf(v.inst.parent.uid, v.inst.parent.body));
+      // (a part placed on something that isn't in the run, like a block of water, stands on its own)
+      if (v.inst.parent && parent.has(keyOf(v.inst.parent.uid, v.inst.parent.body))) union(mount, keyOf(v.inst.parent.uid, v.inst.parent.body));
       if (v.inst.pinned) union(mount, 'WORLD');
     }
 
@@ -295,7 +299,7 @@ export class Sim {
     // 3c. clocks' escapements, and rubber bands (elastic.ts)
     this.elastic.mech = this.mech;
     this.elastic.finishBends();
-    for (const v of views) if (v.build.escapement) this.elastic.addEscapement(v, v.build.escapement, this.joints);
+    for (const v of views) if (v.build.escapement) this.elastic.addEscapement(v, v.build.escapement, this.joints, (k) => this.members.get(k));
     for (const b of bands) if (!this.elastic.addBand(b, (k) => this.byKey.get(k), (k) => this.members.get(k))) this.warn(`a rubber band to a missing part was left out`);
     if (this.elastic.springs.length || this.elastic.bands.length) console.info(`[elastic] ${this.elastic.springs.length} springs, ${this.elastic.bands.length} rubber bands, ${this.elastic.escapements.length} escapements`);
     // a bendy thing's light pieces in a chain, pulled hard: one solver pass let its joints gape (3.6 cm
@@ -367,6 +371,17 @@ export class Sim {
           if (act) this.tracks.push({ data: o.userData.track, act });
         });
 
+    // water (fluid.ts): poured from the hand while running, and the water parts, filled with drops
+    this.fluid = new FluidSim(R, this.world, runRoot, log, water, STEP, 2);
+    const blocks = water.blocks.flatMap((v) => {
+      const d = v.build.water;
+      if (!d) return [];
+      v.root.updateWorldMatrix(true, true);
+      v.root.visible = false;
+      return [{ name: v.inst.name, round: d.round, w: d.w, h: d.h, d: d.d, matrix: v.root.matrixWorld.clone() }];
+    });
+    if (blocks.length) this.fluid.addBlocks(blocks);
+
     // 4. drawing: every body moves to runRoot and follows its group from now on
     for (const g of this.groups) for (const m of g.members) runRoot.attach(m.obj);
 
@@ -414,6 +429,7 @@ export class Sim {
       if (c.frictionMin) cd.setFrictionCombineRule(R.CoefficientCombineRule.Min);
       if (c.frictionMax) cd.setFrictionCombineRule(R.CoefficientCombineRule.Max);
       if (c.bounceMax) cd.setRestitutionCombineRule(R.CoefficientCombineRule.Max);
+      if (c.groups !== undefined) cd.setCollisionGroups(c.groups);
       const col = this.world.createCollider(cd, rb);
       list.push(col);
       // (round things roll: rolling resistance acts on them; every surface has its coefficient)
@@ -1049,15 +1065,75 @@ export class Sim {
     if (this.mech.items.length) this.mech.before(STEP);
     for (const t of this.thrusters.values()) stepThruster(t, STEP);
     this.magnets?.beforeWorld();
+    this.fluid.beforeWorld();
     this.world.step();
     this.magnets?.after();
     if (this.mech.items.length) this.mech.after(STEP);
+    this.elastic.afterStep();
+    this.fluid.afterStep();
     this.time += STEP;
+    if (++this.stepCount % 12 === 0) this.refreshStaleContacts();
     this.stepActuators();
     // glue: what each glued joint carried this step (and whether it held)
     this.glue?.afterStep();
   }
 
+  private stepCount = 0;
+  private staleFixed = new Map<string, number>();
+  private staleTold = 0;
+  /** The physics engine keeps each contact from step to step and only nudges it while the two
+   *  pieces move a little relative to each other (tolerances meant for metres: here hundredths of a
+   *  cm). Now and then a kept contact goes stale: its two points end up a cm or more apart, and a
+   *  piece rests on a contact that is no longer there. A cup on a servo-tilted plate hovered 1.5 mm
+   *  above it and stuck fast at 16 deg instead of sliding (2026-12-05). Every 1/20 s: a moving
+   *  piece's contacts whose two sides have parted are rebuilt from scratch (its shape set again to
+   *  what it is: the engine then recomputes them). */
+  private refreshStaleContacts() {
+    const w = this.world;
+    const seen = new Set<number>();
+    const a = new THREE.Vector3(), b = new THREE.Vector3();
+    for (const g of this.byKey.values()) {
+      if (g.fixed || seen.has(g.rb.handle) || !g.rb.isDynamic()) continue;
+      seen.add(g.rb.handle);
+      for (let i = 0; i < g.rb.numColliders(); i++) {
+        const col = g.rb.collider(i);
+        let stale = 0;
+        w.contactPairsWith(col, (other) => {
+          if (stale) return;
+          w.contactPair(col, other, (man, flipped) => {
+            const c1 = flipped ? other : col, c2 = flipped ? col : other;
+            const r1 = c1.rotation(), t1 = c1.translation(), r2 = c2.rotation(), t2 = c2.translation();
+            for (let k = 0; k < man.numContacts(); k++) {
+              const p1 = man.localContactPoint1(k), p2 = man.localContactPoint2(k);
+              if (!p1 || !p2) continue;
+              a.set(p1.x, p1.y, p1.z).applyQuaternion(new THREE.Quaternion(r1.x, r1.y, r1.z, r1.w)).add(new THREE.Vector3(t1.x, t1.y, t1.z));
+              b.set(p2.x, p2.y, p2.z).applyQuaternion(new THREE.Quaternion(r2.x, r2.y, r2.z, r2.w)).add(new THREE.Vector3(t2.x, t2.y, t2.z));
+              const gap = a.distanceTo(b) - Math.abs(man.contactDist(k));
+              if (gap > 0.1) stale = Math.max(stale, gap);
+            }
+          });
+        });
+        if (!stale) continue;
+        // (set again to what it is: the engine drops what it kept and works the contact out anew)
+        const s = col.shape.type;
+        if (s === this.R.ShapeType.Cuboid) col.setHalfExtents(col.halfExtents()!);
+        else if (s === this.R.ShapeType.Ball) col.setRadius(col.radius());
+        else if (s === this.R.ShapeType.Cylinder) col.setHalfHeight(col.halfHeight());
+        else continue;
+        const who = this.colliderOwner.get(col.handle) ?? '?';
+        const n = (this.staleFixed.get(who) ?? 0) + 1;
+        this.staleFixed.set(who, n);
+        if (this.staleTold < 20) {
+          this.staleTold++;
+          const name = g.members.find((m) => m.view.inst.uid === who)?.view.inst.name ?? who;
+          console.info(`[sim] stale contact on "${name}" rebuilt (its two sides ${stale.toFixed(2)} cm apart; ${n} so far on it, ${this.time.toFixed(2)} s)`);
+        }
+      }
+    }
+  }
+
+  /** water: drops poured from the hand, and the water parts' */
+  fluid!: FluidSim;
   /** magnets and the steel they pull (none: no magnets in the build) */
   magnets: MagnetSim | null = null;
   /** round colliders (balls, cylinders): what rolls */
@@ -1187,6 +1263,7 @@ export class Sim {
     for (const t of this.tracks) placeTrackLinks(t.data, t.act.total);
     for (const t of this.thrusters.values()) drawThruster(t);
     this.elastic.sync();
+    this.fluid.sync();
     const p = new THREE.Vector3(), q = new THREE.Quaternion();
     for (const g of this.groups) {
       const t = g.rb.translation(), r = g.rb.rotation();
@@ -1202,6 +1279,7 @@ export class Sim {
   dispose() {
     this.glue?.dispose();
     this.glue = null;
+    this.fluid?.dispose();
     this.world.free();
   }
 }

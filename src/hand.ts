@@ -1,11 +1,12 @@
 // What you move things with while running: a small ball where the mouse is. Faint while it hovers
-// over something it can take, bright while it holds something, orange while it pushes (Shift). The
+// over something it can take, bright while it holds something, orange while it pushes (Shift), blue
+// while it pours water (the Water menu). The
 // physics of it is in sim.ts (grab*, handPush); this is how it looks.
 import * as THREE from 'three';
 
-export type HandPose = 'open' | 'grip' | 'flat';
+export type HandPose = 'open' | 'grip' | 'flat' | 'pour';
 
-const COLORS: Record<HandPose, number> = { open: 0xffd25a, grip: 0xffd25a, flat: 0xff8a3a };
+const COLORS: Record<HandPose, number> = { open: 0xffd25a, grip: 0xffd25a, flat: 0xff8a3a, pour: 0x3a9cff };
 
 export class HandModel {
   root = new THREE.Group();
@@ -28,7 +29,7 @@ export class HandModel {
     this.mat.emissive.setHex(COLORS[p]);
     this.mat.opacity = p === 'open' ? 0.55 : 0.95;
     // (the pushing ball is the solid one in the physics: 1.2 cm across; the others just mark the point)
-    this.ball.scale.setScalar(p === 'flat' ? 1.2 : 0.45);
+    this.ball.scale.setScalar(p === 'flat' ? 1.2 : p === 'pour' ? 0.7 : 0.45);
   }
 
   /** Put the ball at a point (where it holds, hovers or pushes). */

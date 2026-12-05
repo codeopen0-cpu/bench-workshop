@@ -1,0 +1,516 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Cup-balancing platform",
+ "libraries": [
+  {
+   "id": "color-camera",
+   "name": "Colour-tracking camera",
+   "version": "1.0.0"
+  }
+ ],
+ "parts": [
+  {
+   "uid": "base",
+   "type": "block",
+   "name": "Base",
+   "params": {
+    "w": 40,
+    "h": 1,
+    "d": 40,
+    "material": "wood",
+    "flex": "rigid",
+    "color": "#c98a4b"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "post",
+   "type": "block",
+   "name": "Post",
+   "params": {
+    "w": 3.0,
+    "h": 14,
+    "d": 3.0,
+    "material": "wood",
+    "flex": "rigid",
+    "color": "#c98a4b"
+   },
+   "parent": {
+    "uid": "base",
+    "body": "body"
+   },
+   "pos": [
+    -16.0,
+    0.5,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "servoA",
+   "type": "servo-mg996r",
+   "name": "Servo A (tilts front / back)",
+   "params": {
+    "start": 0
+   },
+   "parent": {
+    "uid": "post",
+    "body": "body"
+   },
+   "pos": [
+    1.5,
+    6.0,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    -0.707107,
+    0.707107
+   ]
+  },
+  {
+   "uid": "arm1",
+   "type": "block",
+   "name": "Bracket",
+   "params": {
+    "w": 3.5,
+    "h": 0.6,
+    "d": 14.8,
+    "material": "aluminium",
+    "flex": "rigid",
+    "color": "#b0b6c2"
+   },
+   "parent": {
+    "uid": "servoA",
+    "body": "horn"
+   },
+   "pos": [
+    0.95,
+    0.1182,
+    -6.6
+   ],
+   "rot": [
+    0.0,
+    -0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "uid": "arm2",
+   "type": "block",
+   "name": "Bracket 2",
+   "params": {
+    "w": 2.6,
+    "h": 11.384,
+    "d": 1.22,
+    "material": "aluminium",
+    "flex": "rigid",
+    "color": "#b0b6c2"
+   },
+   "parent": {
+    "uid": "arm1",
+    "body": "body"
+   },
+   "pos": [
+    -0.65,
+    0.3,
+    -6.79
+   ],
+   "rot": [
+    0.0,
+    -0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "uid": "servoB",
+   "type": "servo-mg996r",
+   "name": "Servo B (tilts left / right)",
+   "params": {
+    "start": 0
+   },
+   "parent": {
+    "uid": "arm2",
+    "body": "body"
+   },
+   "pos": [
+    -0.3,
+    2.6918,
+    0.61
+   ],
+   "rot": [
+    0.5,
+    0.5,
+    0.5,
+    0.5
+   ]
+  },
+  {
+   "uid": "arm3",
+   "type": "block",
+   "name": "Plate arm",
+   "params": {
+    "w": 3.8,
+    "h": 1.664,
+    "d": 2.6,
+    "material": "aluminium",
+    "flex": "rigid",
+    "color": "#b0b6c2"
+   },
+   "parent": {
+    "uid": "servoB",
+    "body": "horn"
+   },
+   "pos": [
+    0.9,
+    0.1182,
+    -0.5
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.0,
+    1.0
+   ]
+  },
+  {
+   "uid": "plate",
+   "type": "plate",
+   "name": "Clear plate",
+   "params": {
+    "w": 16,
+    "h": 0.4,
+    "d": 16,
+    "material": "acrylic",
+    "flex": "rigid",
+    "color": "#dff3ff"
+   },
+   "parent": {
+    "uid": "arm3",
+    "body": "body"
+   },
+   "pos": [
+    -0.9,
+    7.4318,
+    -1.3
+   ],
+   "rot": [
+    -0.707107,
+    0.0,
+    0.0,
+    0.707107
+   ]
+  },
+  {
+   "uid": "stand",
+   "type": "block",
+   "name": "Camera stand",
+   "params": {
+    "w": 3.0,
+    "h": 1.05,
+    "d": 3.2,
+    "material": "wood",
+    "flex": "rigid",
+    "color": "#8a5a2b"
+   },
+   "parent": {
+    "uid": "base",
+    "body": "body"
+   },
+   "pos": [
+    0.3,
+    0.5,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "camera",
+   "type": "color-camera/blobcam",
+   "name": "Camera (looks up)",
+   "params": {
+    "addr": "84"
+   },
+   "parent": {
+    "uid": "stand",
+    "body": "body"
+   },
+   "pos": [
+    1.3,
+    1.025,
+    0.0
+   ],
+   "rot": [
+    0.0,
+    0.0,
+    0.707107,
+    0.707107
+   ]
+  },
+  {
+   "uid": "cup",
+   "type": "cup",
+   "name": "Red cup",
+   "params": {
+    "dia": 7,
+    "h": 8,
+    "t": 0.25,
+    "material": "plastic",
+    "color": "#e01c1c"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    15.2,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "water",
+   "type": "water",
+   "name": "Water",
+   "params": {
+    "shape": "round",
+    "w": 6,
+    "h": 4,
+    "d": 6
+   },
+   "parent": {
+    "uid": "cup",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -3.75,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "board",
+   "type": "maker-board",
+   "name": "Board",
+   "params": {
+    "usb": true
+   },
+   "parent": {
+    "uid": "base",
+    "body": "body"
+   },
+   "pos": [
+    -8.0,
+    0.5,
+    13.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "battery",
+   "type": "battery-4aa",
+   "name": "Servo battery (4x AA)",
+   "params": {
+    "count": "4",
+    "cells": "alkaline",
+    "charge": 100
+   },
+   "parent": {
+    "uid": "base",
+    "body": "body"
+   },
+   "pos": [
+    8.0,
+    0.5,
+    13.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [
+  {
+   "id": "w1",
+   "a": {
+    "uid": "battery",
+    "pin": "+"
+   },
+   "b": {
+    "uid": "servoA",
+    "pin": "V+"
+   },
+   "color": "#e04848"
+  },
+  {
+   "id": "w2",
+   "a": {
+    "uid": "battery",
+    "pin": "-"
+   },
+   "b": {
+    "uid": "servoA",
+    "pin": "GND"
+   },
+   "color": "#2b2d33"
+  },
+  {
+   "id": "w3",
+   "a": {
+    "uid": "battery",
+    "pin": "+"
+   },
+   "b": {
+    "uid": "servoB",
+    "pin": "V+"
+   },
+   "color": "#e04848"
+  },
+  {
+   "id": "w4",
+   "a": {
+    "uid": "battery",
+    "pin": "-"
+   },
+   "b": {
+    "uid": "servoB",
+    "pin": "GND"
+   },
+   "color": "#2b2d33"
+  },
+  {
+   "id": "w5",
+   "a": {
+    "uid": "battery",
+    "pin": "-"
+   },
+   "b": {
+    "uid": "board",
+    "pin": "GND2"
+   },
+   "color": "#2b2d33"
+  },
+  {
+   "id": "w6",
+   "a": {
+    "uid": "board",
+    "pin": "GP15"
+   },
+   "b": {
+    "uid": "servoA",
+    "pin": "SIG"
+   },
+   "color": "#f08c2a"
+  },
+  {
+   "id": "w7",
+   "a": {
+    "uid": "board",
+    "pin": "GP14"
+   },
+   "b": {
+    "uid": "servoB",
+    "pin": "SIG"
+   },
+   "color": "#f08c2a"
+  },
+  {
+   "id": "w8",
+   "a": {
+    "uid": "board",
+    "pin": "3V3"
+   },
+   "b": {
+    "uid": "camera",
+    "pin": "VCC"
+   },
+   "color": "#e04848"
+  },
+  {
+   "id": "w9",
+   "a": {
+    "uid": "board",
+    "pin": "GND"
+   },
+   "b": {
+    "uid": "camera",
+    "pin": "GND"
+   },
+   "color": "#2b2d33"
+  },
+  {
+   "id": "w10",
+   "a": {
+    "uid": "board",
+    "pin": "SDA"
+   },
+   "b": {
+    "uid": "camera",
+    "pin": "SDA"
+   },
+   "color": "#4a90e2"
+  },
+  {
+   "id": "w11",
+   "a": {
+    "uid": "board",
+    "pin": "SCL"
+   },
+   "b": {
+    "uid": "camera",
+    "pin": "SCL"
+   },
+   "color": "#e8c547"
+  }
+ ],
+ "programs": {
+  "board": {
+   "lang": "arduino",
+   "source": "@cup-balancer.ino"
+  }
+ },
+ "boards": []
+}

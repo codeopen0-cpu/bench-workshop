@@ -16,7 +16,23 @@ const MATERIALS: Record<string, { label: string; density: number }> = {
   steel: { label: 'Steel (7.85)', density: 7.85 },
   foam: { label: 'Foam (0.05)', density: 0.05 },
   cardboard: { label: 'Cardboard (0.7)', density: 0.7 },
+  acrylic: { label: 'Acrylic, clear (1.18)', density: 1.18 },
 };
+/** clear acrylic: see-through, and slippery (polished) */
+function clearIf<T extends THREE.Object3D>(o: T, material: string): T {
+  if (material !== 'acrylic') return o;
+  o.traverse((m) => {
+    const mm = (m as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+    if (!mm || !(m as THREE.Mesh).isMesh) return;
+    mm.transparent = true;
+    mm.opacity = 0.28;
+    mm.roughness = 0.05;
+    mm.depthWrite = false;
+    (m as THREE.Mesh).castShadow = false;
+  });
+  return o;
+}
+const frictionOf = (material: string) => (material === 'acrylic' ? 0.2 : undefined);
 const materialOptions = Object.entries(MATERIALS).map(([value, m]) => ({ value, label: m.label }));
 
 const ROT_Y_TO_Z: Q4 = [Math.SQRT1_2, 0, 0, Math.SQRT1_2]; // +90 deg about X: the body's Y axis becomes Z
@@ -77,8 +93,8 @@ const block: PartType = {
         name: 'body',
         pos: [0, p.h / 2, 0],
         mass: boxVolume(p.w, p.h, p.d) * MATERIALS[p.material].density,
-        colliders: [{ shape: { kind: 'box', hx: p.w / 2, hy: p.h / 2, hz: p.d / 2 } }],
-        visual: boxMesh(p.w, p.h, p.d, p.color),
+        colliders: [{ shape: { kind: 'box', hx: p.w / 2, hy: p.h / 2, hz: p.d / 2 }, friction: frictionOf(p.material), frictionMin: p.material === 'acrylic' || undefined }],
+        visual: clearIf(boxMesh(p.w, p.h, p.d, p.color), p.material),
       },
     ],
     joints: [],
@@ -151,6 +167,88 @@ const ball: PartType = {
     ],
     joints: [],
   }, p.material),
+};
+
+const cup: PartType = {
+  id: 'cup',
+  name: 'Cup',
+  category: 'Structure',
+  description: 'An open cup: a floor and a round wall, hollow inside, to hold water (a Water part placed on its floor, or poured from the hand while running) or small things. Water sloshes in it and weighs on it; a full cup is top-heavy.',
+  swatch: '#e02828',
+  params: [
+    { key: 'dia', label: 'Diameter (outside)', kind: 'number', min: 1, max: 60, step: 0.1, unit: 'cm' },
+    { key: 'h', label: 'Height', kind: 'number', min: 1, max: 60, step: 0.1, unit: 'cm' },
+    { key: 't', label: 'Wall', kind: 'number', min: 0.1, max: 3, step: 0.05, unit: 'cm' },
+    { key: 'material', label: 'Material', kind: 'select', options: materialOptions },
+    { key: 'color', label: 'Colour', kind: 'color' },
+  ],
+  defaults: { dia: 7, h: 8, t: 0.25, material: 'plastic', color: '#e02828' },
+  build: (p) => {
+    const R = p.dia / 2, H = p.h, t = Math.min(p.t, R * 0.4, H * 0.4);
+    // the wall: 20 flat pieces round it (a little overlapped, so no gap lets a drop through)
+    const n = 20;
+    const fr = frictionOf(p.material) ?? 0.4;
+    // the floor: three flat squares turned 30 deg apart (a 12-sided plate reaching under the wall),
+    // a hair above the bottom so the cup stands on its rim, as a real one does. (A round floor touched
+    // the table through the engine's rough contact for cylinders: after a jolt it carried the whole
+    // cup from the wrong place and a cup on a steep plate stuck fast instead of sliding.)
+    const lift = Math.min(0.05, t * 0.2);
+    const s = R - t * 0.6;
+    const colliders: import('./types').ColliderDef[] = [0, 1, 2].map((k) => {
+      const a = (k * Math.PI) / 6;
+      return { shape: { kind: 'box' as const, hx: s, hy: t / 2 - lift / 2, hz: s }, pos: [0, -H / 2 + t / 2 + lift / 2, 0] as [number, number, number], rot: [0, Math.sin(a / 2), 0, Math.cos(a / 2)] as [number, number, number, number], friction: fr };
+    });
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const r = R - t / 2;
+      colliders.push({
+        // (the wall goes right down: it is what the cup stands on, as a real cup stands on its rim)
+        shape: { kind: 'box', hx: R * Math.tan(Math.PI / n) + t * 0.3, hy: H / 2, hz: t / 2 },
+        pos: [r * Math.sin(a), 0, r * Math.cos(a)],
+        rot: [0, Math.sin(a / 2), 0, Math.cos(a / 2)],
+        friction: fr,
+      });
+    }
+    const pts = [[0.001, 0], [R, 0], [R, H], [R - t, H], [R - t, t], [0.001, t]].map(([x, y]) => new THREE.Vector2(x, y - H / 2));
+    const look = mesh(new THREE.LatheGeometry(pts, 48), p.color, 0, 0, 0, { side: THREE.DoubleSide });
+    const vol = Math.PI * R * R * t + 2 * Math.PI * (R - t / 2) * t * (H - t);
+    return steely({
+      bodies: [{ name: 'body', pos: [0, H / 2, 0], mass: vol * MATERIALS[p.material].density, colliders, visual: clearIf(look, p.material) }],
+      joints: [],
+    }, p.material);
+  },
+};
+
+const water: PartType = {
+  id: 'water',
+  name: 'Water',
+  category: 'Structure',
+  description: 'Water put in before the run: place it on the floor inside a cup, a tank or a tray, sized to fit (round or square). At Run it turns into drops that flow, slosh and weigh on whatever holds them; it is not solid, nothing can be glued to it. While running, the Water menu in the toolbar lets the hand pour more.',
+  swatch: '#2a7fd4',
+  params: [
+    { key: 'shape', label: 'Shape', kind: 'select', options: [{ value: 'round', label: 'Round' }, { value: 'box', label: 'Square' }] },
+    { key: 'w', label: 'Width (round: across)', kind: 'number', min: 0.5, max: 100, step: 0.1, unit: 'cm' },
+    { key: 'h', label: 'Height', kind: 'number', min: 0.5, max: 100, step: 0.1, unit: 'cm' },
+    { key: 'd', label: 'Depth (square)', kind: 'number', min: 0.5, max: 100, step: 0.1, unit: 'cm' },
+  ],
+  defaults: { shape: 'round', w: 6, h: 4, d: 6 },
+  build: (p) => {
+    const round = p.shape !== 'box';
+    const d = round ? p.w : p.d;
+    const geo = round ? new THREE.CylinderGeometry(p.w / 2, p.w / 2, p.h, 40) : new THREE.BoxGeometry(p.w, p.h, d);
+    const look = mesh(geo, '#2a7fd4', 0, 0, 0, { transparent: true, opacity: 0.5, roughness: 0.1, depthWrite: false });
+    look.castShadow = false;
+    const vol = round ? Math.PI * (p.w / 2) ** 2 * p.h : p.w * p.h * d;
+    return {
+      bodies: [{
+        name: 'body', pos: [0, p.h / 2, 0], mass: vol,
+        colliders: [{ shape: round ? { kind: 'cylinder', halfHeight: p.h / 2, radius: p.w / 2 } : { kind: 'box', hx: p.w / 2, hy: p.h / 2, hz: d / 2 } }],
+        visual: look,
+      }],
+      joints: [],
+      water: { round, w: p.w, h: p.h, d },
+    };
+  },
 };
 
 // ---------------------------------------------------------------------------------------- motion
@@ -406,7 +504,7 @@ const protoBoard: PartType = {
   }),
 };
 
-export const PARTS: PartType[] = [block, plate, rod, ball, ...MAGNETS, wheel, caster, sg90, mg996, ttMotor, ...POWER, protoBoard, ...ELECTRONICS];
+export const PARTS: PartType[] = [block, plate, rod, ball, cup, water, ...MAGNETS, wheel, caster, sg90, mg996, ttMotor, ...POWER, protoBoard, ...ELECTRONICS];
 export const PART_BY_ID = new Map(PARTS.map((p) => [p.id, p]));
 /** Add part types made elsewhere (the example kit, imported boards); a type already there is replaced. */
 export function registerParts(types: PartType[]) {

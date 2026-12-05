@@ -4,7 +4,7 @@
 //
 //   node tools/check_examples.mjs              check (exit code 1 if something broke)
 //   node tools/check_examples.mjs --update     check, then keep this run as the new good one
-//   options: --seconds 8  --only <text in the example's id>  --show (a visible window)
+//   options: --seconds 8  --only <text in the example's id>  --show (a visible window)  --console (print the page's log)
 //            --old-timing (programs as before 0.14: every wait and bus transfer a whole step)
 //            --baseline <file> (compare with / keep in another file)
 //
@@ -126,6 +126,8 @@ async function connect() {
     if (msg.method === 'Runtime.consoleAPICalled') {
       const t = msg.params.args.map((a) => a.value ?? a.description ?? '').join(' ');
       if (t.startsWith('[examples]')) console.log(t);
+      // --console: the page's own log too (what a camera or library said while it ran)
+      else if (flag('console')) console.log(`  (page ${msg.params.type}: ${t.slice(0, 300)})`);
     }
     if (msg.method === 'Inspector.targetCrashed') console.log('  (the page crashed)');
     if (msg.method === 'Runtime.exceptionThrown' && pageErrors++ < 5) {

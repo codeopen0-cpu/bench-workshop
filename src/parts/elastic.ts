@@ -8,6 +8,7 @@
 import * as THREE from 'three';
 import { boxMesh, cylMesh, group, mat, mesh } from './geo';
 import type { BodyDef, ColliderDef, EscapementDef, JointDef, MechDef, PartType, V3 } from './types';
+import { escGeometry, type EscGeom, type P2 } from '../escape2d';
 
 /** an elastic material: E and G in GPa, stresses in MPa, density g/cm^3; zeta: how fast it stops
  *  ringing (share of critical damping); brittle: it snaps instead of bending for good */
@@ -428,36 +429,115 @@ export const mainspringPart: PartType = {
 /** The anchor: the fork that rocks with the pendulum, its two pallets catching the escape wheel's
  *  teeth, one each side, spanning about seven and a half teeth as a Graham anchor does. Drawn in the
  *  pendulum's frame (its arbor at the origin, the wheel's centre `zp` below along -z, the wheel's
- *  plane `dy` along y): only its look; locking and pushing are worked out in elastic.ts. */
+ *  plane `dy` along y). (A balance wheel's escapement: its look only.) */
 function anchorGroup(rw: number, m: number, teeth: number, zp: number, dy: number) {
   const g = group();
   const ra = rw + m; // (the teeth's tips)
   const half = Math.min(Math.PI / 3, (3.75 * 2 * Math.PI) / teeth);
   const steel = '#5b6470', polished = '#d5d8dc';
-  /** a flat bar between two points in the wheel's plane */
-  const bar = (x1: number, z1: number, x2: number, z2: number, w: number, color: string, h = 0.14) => {
-    const dx = x2 - x1, dz = z2 - z1;
-    const b = boxMesh(Math.hypot(dx, dz), h, w, color, (x1 + x2) / 2, dy, (z1 + z2) / 2);
-    b.rotation.y = Math.atan2(-dz, dx);
-    return b;
-  };
   for (const s of [-1, 1]) {
-    // its pallet: a polished block set along the radius, its face on the teeth's tips
     const ux = s * Math.sin(half), uz = Math.cos(half);
     const tipR = ra + 0.02, outR = ra + 2 * m;
-    g.add(bar(ux * tipR, uz * tipR - zp, ux * outR, uz * outR - zp, Math.max(0.1, m * 0.9), polished, 0.26));
-    // and its arm, from the arbor out to the pallet's back
-    g.add(bar(0, 0, ux * outR, uz * outR - zp, Math.max(0.12, m * 1.4), steel));
+    g.add(flatBar(ux * tipR, uz * tipR - zp, ux * outR, uz * outR - zp, Math.max(0.1, m * 0.9), polished, dy, 0.26));
+    g.add(flatBar(0, 0, ux * outR, uz * outR - zp, Math.max(0.12, m * 1.4), steel, dy));
   }
   g.add(cylMesh(Math.max(0.15, m * 2), 0.3, steel, 0, dy, 0, 16)); // (its hub on the arbor)
   return g;
+}
+/** a flat bar between two points in a plane at height y (x, z in the plane) */
+function flatBar(x1: number, z1: number, x2: number, z2: number, w: number, color: string, y: number, h = 0.14) {
+  const dx = x2 - x1, dz = z2 - z1;
+  const b = boxMesh(Math.hypot(dx, dz), h, w, color, (x1 + x2) / 2, y, (z1 + z2) / 2);
+  b.rotation.y = Math.atan2(-dz, dx);
+  return b;
+}
+
+/** An outline in the x-z plane made solid: `t` thick about y = `y` (its look). */
+function slab(outline: P2[], t: number, y: number) {
+  const sh = new THREE.Shape();
+  outline.forEach(([x, z], i) => (i ? sh.lineTo(x, -z) : sh.moveTo(x, -z)));
+  sh.closePath();
+  const g = new THREE.ExtrudeGeometry(sh, { depth: t, bevelEnabled: false });
+  g.rotateX(-Math.PI / 2); // (the shape's y becomes -z: back to +z)
+  g.translate(0, y - t / 2, 0);
+  g.computeVertexNormals();
+  return g;
+}
+/** the same outline as a solid for the physics (a convex hull), and its volume */
+function slabHull(outline: P2[], t: number, y: number, groups: number): ColliderDef {
+  const pts: number[] = [];
+  for (const yy of [y - t / 2, y + t / 2]) for (const [x, z] of outline) pts.push(x, yy, z);
+  let area = 0;
+  outline.forEach(([x1, z1], i) => {
+    const [x2, z2] = outline[(i + 1) % outline.length];
+    area += x1 * z2 - x2 * z1;
+  });
+  return { shape: { kind: 'hull', points: new Float32Array(pts), volume: Math.max(1e-5, (Math.abs(area) / 2) * t) }, friction: 0.1, groups };
+}
+// (the escape wheel and the anchor's pallets: the physics engine leaves them to each other,
+//  escape2d.ts works out how they meet; both still touch everything else)
+const TEETH_GROUP = (0x0002 << 16) | 0xfffe;
+const PALLET_GROUP = (0x0001 << 16) | 0xfffd;
+
+/** The escape wheel's look: its rim and spokes, and the teeth exactly as the physics has them. */
+function escWheelVisual(g: EscGeom, tw: number) {
+  const out = group();
+  const brass = { metalness: 0.6, roughness: 0.35 };
+  // the rim: a ring from just inside the teeth's roots
+  const ring = new THREE.Shape();
+  const n = 96;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    if (i) ring.lineTo(g.Rr * Math.sin(a), -g.Rr * Math.cos(a));
+    else ring.moveTo(g.Rr * Math.sin(a), -g.Rr * Math.cos(a));
+  }
+  const inner = g.Rr * 0.78;
+  const hole = new THREE.Path();
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    if (i) hole.lineTo(inner * Math.sin(a), -inner * Math.cos(a));
+    else hole.moveTo(inner * Math.sin(a), -inner * Math.cos(a));
+  }
+  ring.holes.push(hole);
+  const rg = new THREE.ExtrudeGeometry(ring, { depth: tw, bevelEnabled: false, curveSegments: 4 });
+  rg.rotateX(-Math.PI / 2);
+  rg.translate(0, -tw / 2, 0);
+  rg.computeVertexNormals();
+  out.add(mesh(rg, '#d8b46a', 0, 0, 0, brass));
+  // four spokes and the hub
+  for (let k = 0; k < 4; k++) {
+    const a = (k * Math.PI) / 4;
+    const b = boxMesh(inner * 2.02, tw * 0.9, Math.max(0.08, g.Rr * 0.08), '#d8b46a');
+    b.rotation.y = a;
+    out.add(b);
+  }
+  out.add(cylMesh(Math.max(0.12, g.Rr * 0.14), tw * 1.2, '#c9a45a', 0, 0, 0, 20));
+  // the teeth
+  const teeth = g.toothShapes.map((t) => slab(t, tw, 0));
+  for (const t of teeth) out.add(mesh(t, '#d8b46a', 0, 0, 0, brass));
+  return out;
+}
+
+/** The anchor as the physics has it: its two pallets (polished steel, their pointed tips the impulse
+ *  faces, their sides the locking faces), each on an arm from the hub on the arbor. */
+function escAnchorVisual(g: EscGeom, tp: number, dy: number, m: number) {
+  const out = group();
+  const steel = '#5b6470';
+  for (const pal of g.pallets) {
+    out.add(mesh(slab(pal, tp, dy), '#d5d8dc', 0, 0, 0, { metalness: 0.9, roughness: 0.2 }));
+    // the arm: from the hub to the pallet's outer end (its back, away from the wheel)
+    const x = (pal[2][0] + pal[3][0]) / 2, z = (pal[2][1] + pal[3][1]) / 2;
+    out.add(flatBar(0, 0, x, z, Math.max(0.12, g.wp * 1.1), steel, dy, tp * 0.8));
+  }
+  out.add(cylMesh(Math.max(0.15, m * 2), tp * 1.4, steel, 0, dy, 0, 16));
+  return out;
 }
 
 export const escapementPart: PartType = {
   id: 'escapement',
   name: 'Escapement (clock)',
   category: 'Motion',
-  description: 'What makes a clock tick: an escape wheel (a gear: mesh it with the last wheel of your train) held still and let on half a tooth each time the pendulum (or balance wheel) swings through the middle, giving it a little push each time. So the train turns at the pendulum\'s pace, not as fast as the spring can spin it. Put it on an upright face with the pendulum hanging down (turn it with R); a balance wheel works any way up. A 24.8 cm pendulum swings once a second. Its status shows the beats per minute and the swing; without a wound spring the swing dies away and it stops. Swing the pendulum (or push it by hand) more than about 15 degrees past its push, and the pallets of its anchor come off the teeth: nothing holds the escape wheel, and the train runs free until they come back in, as on a real clock.',
+  description: 'What makes a clock tick: an escape wheel (a gear: mesh it with the last wheel of your train) and an anchor rocking with the pendulum, its two pallets dipping into the teeth of the wheel in turn. They are real shapes that touch: a tooth rests on the side of a pallet (locking the train while the pendulum swings), slides off its pointed tip as the pallet lifts out (pushing the pendulum on), and the wheel drops half a tooth onto the other pallet: tick. So the train turns at the pace of the pendulum, not as fast as the spring can spin it. Put it on an upright face with the pendulum hanging down (turn it with R); a balance wheel works any way up (its escapement is worked out, not shaped). A 24.8 cm pendulum swings once a second. Its status shows the beats per minute and the swing; without a wound spring the swing dies away and it stops. Swung too far, a pallet runs into the bottom of the teeth and the anchor bangs to a stop, as a real one does.',
   swatch: '#d8b46a',
   params: [
     { key: 'kind', label: 'Swings by', kind: 'select', options: [{ value: 'pendulum', label: 'Pendulum (needs to hang)' }, { value: 'balance', label: 'Balance wheel and hairspring' }] },
@@ -474,24 +554,30 @@ export const escapementPart: PartType = {
   build: (p) => {
     const teeth = Math.round(p.teeth), m = p.module;
     const rw = (m * teeth) / 2;
-    const zp = rw * 1.45 + 0.25; // (the pallets' arbor, above the wheel)
-    const tf = 0.3, yw = tf + 0.2, tw = 0.25, yo = yw + tw / 2 + 0.25;
     const pend = p.kind !== 'balance';
+    // a pendulum's anchor and wheel as real shapes (escape2d.ts): they set where its arbor goes
+    const geom = pend ? escGeometry(teeth, m, p.impulse) : null;
+    const zp = geom ? geom.arbor : rw * 1.45 + 0.25; // (the pallets' arbor, above the wheel)
+    const tf = 0.3, yw = tf + 0.2, tw = 0.25, yo = yw + tw / 2 + 0.25;
     const frameVis = group(
       boxMesh(Math.max(2.4, rw * 2 + 1), tf, zp + rw + 1.2, '#4a3b2a', 0, tf / 2, (zp - rw) / 2 + 0.1),
       cylMesh(0.08, yo + 0.3, '#b9bec7', 0, (yo + 0.3) / 2, 0, 10),
       cylMesh(0.08, yo + 0.3, '#b9bec7', 0, (yo + 0.3) / 2, zp, 10),
     );
-    const wheelVis = group(mesh(wheelGeometry(teeth, m, tw, true), '#d8b46a', 0, 0, 0, { metalness: 0.6, roughness: 0.35 }));
+    const wheelVis = geom ? escWheelVisual(geom, tw) : group(mesh(wheelGeometry(teeth, m, tw, true), '#d8b46a', 0, 0, 0, { metalness: 0.6, roughness: 0.35 }));
     let oscBody: BodyDef, oscSpring: JointDef['spring'];
     if (pend) {
       const L = p.L, bob = p.bob, br = Math.min(3, Math.max(0.6, Math.cbrt(bob / 8.5) * 0.9));
       const rod = boxMesh(0.12, 0.08, L, '#b9bec7', 0, 0, -L / 2);
-      // the anchor in the wheel's plane (the pendulum's arbor is a little in front of it)
-      const anchorVis = anchorGroup(rw, m, teeth, zp, yw + tw / 2 - yo);
+      // the anchor in the plane of the wheel (the arbor of the pendulum is a little in front of it)
+      const dy = yw + tw / 2 - yo, tp = tw; // (pallets as thick as the wheel: a hand on its arbor clears them)
+      const anchorVis = geom ? escAnchorVisual(geom, tp, dy, m) : anchorGroup(rw, m, teeth, zp, dy);
       oscBody = {
         name: 'osc', pos: [0, yo, zp], mass: bob + 2,
-        colliders: [{ shape: { kind: 'cylinder', halfHeight: 0.3, radius: br }, pos: [0, 0, -L] }],
+        colliders: [
+          { shape: { kind: 'cylinder', halfHeight: 0.3, radius: br }, pos: [0, 0, -L] },
+          ...(geom ? geom.pallets.map((pal) => slabHull(pal, tp, dy, PALLET_GROUP)) : []),
+        ],
         visual: group(rod, anchorVis, cylMesh(br, 0.6, '#c9a45a', 0, 0, -L, 32)),
       };
     } else {
@@ -511,12 +597,17 @@ export const escapementPart: PartType = {
       };
     }
     // (a pendulum's pallets: their locking arcs reach 15 degrees past the push either side)
-    const esc: EscapementDef = { wheel: 'wheel', osc: 'osc', frame: 'frame', teeth, impulseDeg: pend ? p.impulse : p.impulse * 5, startDeg: pend ? p.start : Math.max(p.start, 90), kind: pend ? 'pendulum' : 'balance', ...(pend ? { clearDeg: p.impulse + 15 } : {}) };
+    const esc: EscapementDef = { wheel: 'wheel', osc: 'osc', frame: 'frame', teeth, impulseDeg: pend ? p.impulse : p.impulse * 5, startDeg: pend ? p.start : Math.max(p.start, 90), kind: pend ? 'pendulum' : 'balance', ...(geom ? { geom } : {}) };
     return {
       bodies: [
         { name: 'frame', pos: [0, 0, 0], mass: 20, colliders: [{ shape: { kind: 'box', hx: Math.max(1.2, rw + 0.5), hy: tf / 2, hz: (zp + rw + 1.2) / 2 }, pos: [0, tf / 2, (zp - rw) / 2 + 0.1] }], visual: frameVis },
         { name: 'wheel', pos: [0, yw + tw / 2, 0], mass: Math.max(0.5, Math.PI * rw * rw * tw * 8.5 * 0.6),
-          colliders: [{ shape: { kind: 'cylinder', halfHeight: tw / 2, radius: Math.max(0.05, rw - 1.25 * m) } }], visual: wheelVis },
+          colliders: geom
+            // (its rim up to the teeth's roots; the teeth meet the pallets in escape2d.ts, as the
+            //  teeth of every gear here meet other gears in mechanics.ts, not in the physics engine)
+            ? [{ shape: { kind: 'cylinder', halfHeight: tw / 2, radius: geom.Rr }, groups: TEETH_GROUP }]
+            : [{ shape: { kind: 'cylinder', halfHeight: tw / 2, radius: Math.max(0.05, rw - 1.25 * m) } }],
+          visual: wheelVis },
         oscBody,
       ],
       joints: [

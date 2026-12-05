@@ -21,10 +21,12 @@ import i2sSpeakerIno from './i2s-speaker.ino?raw';
 import springClock from './spring-clock.bench?raw';
 import springyThings from './springy-things.bench?raw';
 import mechanicalClock from './mechanical-clock.bench?raw';
+import cupBalancer from './cup-balancer.bench?raw';
+import cupBalancerIno from './cup-balancer.ino?raw';
 
 const FILES: Record<string, string> = {
   'obstacle-rover.ino': obstacleIno, 'esp32-web-switch.ino': espSwitchIno, 'wifi-rover.ino': wifiRoverIno, 'servo-arm.ino': servoArmIno, 'micropython-servo.py': mpyServoPy,
-  'r4-led-matrix.ino': r4MatrixIno, 'ble-face.ino': bleFaceIno, 'i2s-speaker.ino': i2sSpeakerIno,
+  'r4-led-matrix.ino': r4MatrixIno, 'ble-face.ino': bleFaceIno, 'i2s-speaker.ino': i2sSpeakerIno, 'cup-balancer.ino': cupBalancerIno,
 };
 
 function withFiles(text: string) {
@@ -48,4 +50,5 @@ export const EXAMPLES: { name: string; description: string; text: string }[] = [
   { name: 'Spring clock', description: 'A wound mainspring drives the escape wheel; a 24.8 cm pendulum lets it on half a tooth each swing, so its seconds hand steps once a second. Press Run. Select the mainspring in the run panel to wind it (or let it down and watch the clock stop); the escapement\'s status shows the beat.', text: springClock },
   { name: 'Springs, bands and bendy things', description: 'A weight bouncing on a rubber band, another on a coil spring, and a steel ruler bending under a weight at its tip, each as stiff as its material and size make it. Press Run and watch them settle; the coil spring\'s status shows its length and force. Grab the weights with the hand to pull them about, or pull the band past 8 times its length and it snaps.', text: springyThings },
   { name: 'Mechanical clock (4-day)', description: 'A whole clock movement, wound for about three and a half days: a mainspring barrel (its hour hand turns once in 12 hours) drives the minute arbor (once an hour), the third arbor, and the 60-tooth escape wheel (its seconds hand turns once a minute), let on half a tooth each swing of a 24.8 cm pendulum. Press Run. The mainspring\'s status shows how many turns are left; below about one turn the push is too weak and it stops.', text: mechanicalClock },
+  { name: 'Cup-balancing platform (water)', description: 'A clear plate on two servos keeps a red cup of water level and in the middle: a colour camera under the plate sees the cup through it. Press Run, then push the cup off the middle with the hand and watch the plate nudge it back (a cup slides rather than rolls, so it goes in small steps, and the water sloshes). The pouring hand in the Water menu (P) pours more in while it runs.', text: withFiles(cupBalancer) },
 ];

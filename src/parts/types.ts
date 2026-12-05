@@ -34,6 +34,9 @@ export interface ColliderDef {
   /** this shape is the steel of a body that has `iron` (magnets pull on these shapes; with none
    *  marked, on all its shapes) */
   iron?: boolean;
+  /** which shapes it doesn't touch in the physics engine (Rapier collision groups: membership << 16
+   *  | filter): an escape wheel's teeth and its anchor's pallets meet in escape2d.ts instead */
+  groups?: number;
 }
 
 /** A permanent magnet (magnets.ts): a dipole along `axis` (body frame, its north pole's way) at
@@ -156,6 +159,9 @@ export interface EscapementDef {
    *  (their locking faces are arcs round its pivot). Swung further, they come off the teeth and the
    *  wheel runs free. (A balance's lever is held by its banking: always in.) */
   clearDeg?: number;
+  /** a pendulum's anchor and escape wheel as real shapes (escape2d.ts): its teeth and pallets touch,
+   *  and the locking, the push and the drop come from that */
+  geom?: import('../escape2d').EscGeom;
 }
 
 export interface ParamDef {
@@ -245,6 +251,8 @@ export interface PartBuild {
   mech?: MechDef[];
   thruster?: ThrusterDef;
   escapement?: EscapementDef;
+  /** a block of water (not a solid: at Run it becomes drops, fluid.ts), from its base's middle up */
+  water?: { round: boolean; w: number; h: number; d: number };
 }
 
 export interface PartType {

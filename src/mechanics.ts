@@ -329,11 +329,27 @@ export class Mechanics {
       s.qPrev = q;
     }
   }
+  /** Turn a body (and every gear on it) about its axle `n` by `a` rad, and the gears it meshes with
+   *  along with it, as far as the ratios say (it leads: the train follows it, not the other way).
+   *  (A clock's escape wheel put back out of a pallet: the whole train goes back with it.) */
+  nudge(rb: RB, n: THREE.Vector3, a: number) {
+    const m = this.items.find((x) => x.rb === rb);
+    if (!m) return false;
+    const p = this.pose(m);
+    this.turn(m, p.c, p.n, a * (p.n.dot(n) >= 0 ? 1 : -1));
+    this.held.add(rb.handle);
+    this.fixPositions();
+    this.held.delete(rb.handle);
+    return true;
+  }
   /** After the step: speeds back to the ratio, and the pair turned back to exactly where the ratio
    *  says (shared by their inertia: the light one gives way). */
   after(_dt: number) {
     for (const m of this.items) if (m.def.kind !== 'mecanum' && m.def.kind !== 'omni') this.measure(m);
     this.matchAll();
+    this.fixPositions();
+  }
+  private fixPositions() {
     // (positions too, a few times round: each pair put right moves its neighbours a little)
     const passes = this.couplings.filter((c) => c.on).length > 1 ? 4 : 1;
     for (let pass = 0; pass < passes; pass++) for (const c of this.couplings) {

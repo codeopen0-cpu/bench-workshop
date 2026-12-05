@@ -11,6 +11,7 @@ import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { kickAt, kickTwist } from './kicks';
 import { invInertia } from './mechanics';
+import { escContacts, escSolve, type P2 } from './escape2d';
 import type { EscapementDef, SpringDef } from './parts/types';
 import { KGCM } from './parts/types';
 import type { Group, JointRec, Member } from './sim';
@@ -115,6 +116,12 @@ interface EscState {
   kicked: boolean;
   told: Set<string>;
   holdTorque: number;
+  /** its real shapes (escape2d.ts): the parts' members, to find where they are */
+  memberOf?: (key: string) => Member | undefined;
+  /** the pallet a tooth last pushed on (a new one: a beat) */
+  lastPallet?: number;
+  /** the deepest a tooth and a pallet have overlapped, cm (debug) */
+  deepest?: number;
 }
 
 /** a joint's turn about its axis: side b against side a, rad (-pi..pi) */
@@ -514,7 +521,7 @@ export class ElasticSim {
 
   // ------------------------------------------------------------------------------------ escapements
 
-  addEscapement(view: PartView, def: EscapementDef, joints: JointRec[]) {
+  addEscapement(view: PartView, def: EscapementDef, joints: JointRec[], memberOf?: (key: string) => Member | undefined) {
     const wheel = joints.find((j) => j.view === view && j.def.b === def.wheel);
     const osc = joints.find((j) => j.view === view && j.def.b === def.osc);
     if (!wheel || !osc) return;
@@ -523,6 +530,7 @@ export class ElasticSim {
       def, view, wheel, osc, zero: 0, oscTotal: 0, oscLast: relAngle(osc.ga, osc.gb, osc.axis), engaged: false, s: 1, dir: 0,
       wheelLast: relAngle(wheel.ga, wheel.gb, wheel.axis), wheelTotal: 0, wheelAt: 0, thAt: 0,
       r: (2 * phi) / (Math.PI / def.teeth), phi, locked: null, beats: [], amp: 0, ampNow: 0, kicked: false, told: new Set(), holdTorque: 200 * KGCM,
+      memberOf, deepest: 0,
     };
     if (def.kind === 'pendulum') {
       // the middle: where the bob hangs straight down (whichever way the part was put)
@@ -543,11 +551,12 @@ export class ElasticSim {
     // (the escape wheel's joint: its motor holds it, or lets it go)
     (wheel.joint as RAPIER_NS.RevoluteImpulseJoint).configureMotorModel(this.R.MotorModel.ForceBased);
     this.escapements.push(e);
-    console.info(`[escapement] ${view.inst.name}: ${def.kind}, ${def.teeth} teeth, push +-${def.impulseDeg} deg, lever ${e.r.toFixed(2)}`);
+    if (def.geom && memberOf) console.info(`[escapement] ${view.inst.name}: real shapes: ${def.geom.teeth} teeth (tips ${def.geom.Rt.toFixed(2)} cm, roots ${def.geom.Rr.toFixed(2)} cm), pallets ${(def.geom.wp * 10).toFixed(1)} mm wide, arbor ${def.geom.arbor.toFixed(2)} cm above the wheel`);
+    else console.info(`[escapement] ${view.inst.name}: ${def.kind}, ${def.teeth} teeth, push +-${def.impulseDeg} deg, lever ${e.r.toFixed(2)}`);
   }
 
   /** the gears (mechanics.ts): a locked escape wheel holds its train back through them */
-  mech: { held: Set<number>; effInv(rb: RAPIER_NS.RigidBody, n: THREE.Vector3): number; settle(): void } | null = null;
+  mech: { held: Set<number>; effInv(rb: RAPIER_NS.RigidBody, n: THREE.Vector3): number; settle(): void; nudge(rb: RAPIER_NS.RigidBody, n: THREE.Vector3, a: number): boolean } | null = null;
 
   private lock(e: EscState, on: boolean) {
     if (e.locked === on) return;
@@ -622,6 +631,7 @@ export class ElasticSim {
     // 125, a plain clock's; without them the escapement's pushes would swing it ever higher
     if (e.def.kind === 'pendulum' && e.omegaN && io > 0) swingBy((-2 * 0.004 * e.omegaN * wo * this.dt) / io);
     e.ampNow = Math.max(e.ampNow, Math.abs(th));
+    if (e.def.geom && e.memberOf) return; // (its shapes meet after the engine's step: afterStep)
     // Swung (or pushed by hand) past the ends of its pallets' locking arcs: they are off the teeth,
     // nothing holds the wheel, and the train runs free (the spring unwinding fast) until a pallet
     // comes back in and a tooth drops onto its locking face again.
@@ -688,6 +698,114 @@ export class ElasticSim {
     const ahead = dir * (e.wheelTotal - e.wheelAt) - allowed;
     if (ahead > 0 && fwAfter > 0) kickWheel((-dir * Math.min(fwAfter, (0.5 * ahead) / this.dt)) / iw);
     this.mech?.settle(); // (the train slows with its wheel)
+  }
+
+  /** The escapement as real shapes: wherever a tooth meets a pallet (escape2d.ts), the wheel (with
+   *  the whole train behind it) and the pendulum are pushed apart, as hard as it takes for them not
+   *  to go through each other, with the pallets' bit of friction. Locking, the push, the drop and the
+   *  recoil all come from that. */
+  /** After the engine's step and the gears' (the spring has pushed the train on, and the gears have
+   *  turned the escape wheel to keep their ratio): the escapements' teeth and pallets meet. */
+  afterStep() {
+    for (const e of this.escapements) if (e.def.geom && e.memberOf) this.escapeShapes(e);
+  }
+  private escapeShapes(e: EscState) {
+    const g = e.def.geom!;
+    const fm = e.memberOf!(e.wheel.aKey), wm = e.memberOf!(e.wheel.bKey), om = e.memberOf!(e.osc.bKey);
+    if (!fm || !wm || !om) return;
+    const f = e.wheel.ga, w = e.wheel.gb, o = e.osc.gb;
+    // (the pendulum turns about its pivot: its inertia there, and a push on it is one at its bob)
+    const n = e.osc.axis.clone().applyQuaternion(quat(f.rb.rotation())).normalize();
+    const pivot = e.osc.la.clone().applyQuaternion(quat(f.rb.rotation())).add(v3(f.rb.translation()));
+    const rc = v3(o.rb.worldCom()).sub(pivot);
+    rc.sub(n.clone().multiplyScalar(rc.dot(n)));
+    const d2 = rc.lengthSq();
+    const own = invInertia(o.rb, n);
+    const io = own > 0 ? 1 / (1 / own + o.rb.mass() * d2) : 0;
+    const swingBy = (A: number) => {
+      if (!o.rb.isDynamic() || !A) return;
+      if (d2 < 1e-6) return kickTwist(o.rb, { x: n.x * A, y: n.y * A, z: n.z * A });
+      const Fv = n.clone().cross(rc).multiplyScalar(A / d2);
+      const c = o.rb.worldCom();
+      kickAt(o.rb, { x: Fv.x, y: Fv.y, z: Fv.z }, { x: c.x, y: c.y, z: c.z });
+    };
+    /** the pendulum turned about its pivot by `a` rad (put back out of a tooth) */
+    const swingTo = (a: number) => {
+      if (!o.rb.isDynamic() || !a) return;
+      const rq = new THREE.Quaternion().setFromAxisAngle(n, a);
+      const q = rq.clone().multiply(quat(o.rb.rotation()));
+      const p = v3(o.rb.translation()).sub(pivot).applyQuaternion(rq).add(pivot);
+      o.rb.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+      o.rb.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+    };
+    // each member's pose, then the wheel's and the anchor's in the frame's own plane (x, z)
+    const pose = (m: Member, gr: Group) => {
+      const q = quat(gr.rb.rotation());
+      return { p: m.offPos.clone().applyQuaternion(q).add(v3(gr.rb.translation())), q: q.multiply(m.offRot) };
+    };
+    const F = pose(fm, f), W = pose(wm, w), A = pose(om, o);
+    const qi = F.q.clone().invert();
+    const flat = (p: THREE.Vector3): P2 => {
+      const l = p.clone().sub(F.p).applyQuaternion(qi);
+      return [l.x, l.z];
+    };
+    const turn = (q: THREE.Quaternion) => {
+      const r = qi.clone().multiply(q);
+      return 2 * Math.atan2(r.y, r.w);
+    };
+    const O = flat(W.p), Ap = flat(A.p);
+    const aw = turn(W.q), aa = turn(A.q);
+    const margin = Math.max(0.005, 0.05 * (g.Rt - g.Rr));
+    const cs = escContacts(g, aw, O, aa, Ap, margin);
+    if (!cs.length) return;
+    const ny = new THREE.Vector3(0, 1, 0).applyQuaternion(F.q); // (the plane's +y: the way both turn)
+    const sgn = ny.dot(n) >= 0 ? 1 : -1;
+    const ww = v3(w.rb.angvel()).sub(v3(f.rb.angvel())).dot(ny);
+    const wa = v3(o.rb.angvel()).sub(v3(f.rb.angvel())).dot(ny);
+    this.mech?.settle();
+    const iw = this.mech ? this.mech.effInv(w.rb, ny) : invInertia(w.rb, ny);
+    // (speeds only: an overlap is put right below, by turning them apart, not by a push that would carry on)
+    const r = escSolve(cs, O, Ap, ww, wa, w.rb.isDynamic() ? iw : 0, o.rb.isDynamic() ? io : 0, this.dt, 0);
+    if (r.twistW && w.rb.isDynamic()) {
+      kickTwist(w.rb, { x: ny.x * r.twistW, y: ny.y * r.twistW, z: ny.z * r.twistW });
+      if (f.rb.isDynamic()) kickTwist(f.rb, { x: -ny.x * r.twistW, y: -ny.y * r.twistW, z: -ny.z * r.twistW });
+      this.mech?.settle(); // (the train with its wheel)
+    }
+    if (r.twistA) swingBy(sgn * r.twistA);
+    // overlapping: turned back apart (the wheel with its train, the pendulum about its pivot), shared
+    // by how easily each turns
+    const deepNow = cs.reduce((x, c) => Math.max(x, c.depth), 0);
+    if (deepNow > 0.0005) {
+      const fix = escSolve(cs.filter((c) => c.depth > 0), O, Ap, 0, 0, w.rb.isDynamic() ? iw : 0, o.rb.isDynamic() ? io : 0, 1, 0.9, 0, 6);
+      if (fix.ww && w.rb.isDynamic() && !(this.mech?.nudge(w.rb, ny, fix.ww))) {
+        const rq = new THREE.Quaternion().setFromAxisAngle(ny, fix.ww);
+        const q = rq.multiply(quat(w.rb.rotation()));
+        w.rb.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+      }
+      if (fix.wa) swingTo(sgn * fix.wa);
+    }
+    // a beat: a tooth pushing on the other pallet now
+    let deep = 0;
+    cs.forEach((c, i) => {
+      deep = Math.max(deep, c.depth);
+      if (r.pushes[i] <= 0) return;
+      if (c.tooth < 0 && !e.told.has('bank')) {
+        e.told.add('bank');
+        console.info(`[escapement] ${e.view.inst.name}: swung ${((e.ampNow * 180) / Math.PI).toFixed(1)} deg: a pallet hit the bottom of the teeth (the anchor banked)`);
+      }
+      if (c.tooth >= 0 && c.pallet !== e.lastPallet) {
+        if (e.lastPallet === undefined) console.info(`[escapement] ${e.view.inst.name}: first tick: tooth ${c.tooth} on the ${c.pallet ? 'right' : 'left'} pallet`);
+        e.lastPallet = c.pallet;
+        e.beats.push(this.now());
+        if (e.beats.length > 12) e.beats.shift();
+        e.amp = e.ampNow;
+        e.ampNow = 0;
+      }
+    });
+    if (deep > (e.deepest ?? 0) + 0.2 * (g.Rt - g.Rr) / 4) {
+      e.deepest = deep;
+      console.info(`[escapement] ${e.view.inst.name}: a tooth and a pallet overlapped ${(deep * 10).toFixed(2)} mm (teeth ${((g.Rt - g.Rr) * 10).toFixed(1)} mm tall)`);
+    }
   }
 
   /** an escapement's beats per minute (simulated time; 0 when it has stopped) and swing, degrees */

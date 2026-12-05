@@ -1376,9 +1376,12 @@ export class App {
     for (const v of this.views.values()) setHighlight(v, false);
     this.runMarks.clear();
     try {
-      const views = parentFirst(this.project.parts).map((p) => this.views.get(p.uid)!);
+      const all = parentFirst(this.project.parts).map((p) => this.views.get(p.uid)!);
+      // (water parts aren't solid: they become drops when the run starts, fluid.ts)
+      const waterParts = all.filter((v) => v.build.water);
+      const views = all.filter((v) => !v.build.water);
       const bonds = findBonds(views); // (where each glued part sits: before the bodies move to the run scene)
-      this.sim = new Sim(this.R, views, this.stage.runRoot, (m, l) => this.log(m, l), this.project.belts ?? [], this.project.bands ?? []);
+      this.sim = new Sim(this.R, views, this.stage.runRoot, (m, l) => this.log(m, l), this.project.belts ?? [], this.project.bands ?? [], { size: this.water.size, cap: this.water.cap, blocks: waterParts });
       this.sim.glue = this.glueCheck = new GlueCheck(this.sim, bonds, this.project.glue ?? DEFAULT_GLUE, (m, l) => this.log(m, l));
       this.glueCheck.watching = () => this.loads.open;
       if ((this.project.gravity ?? 1) !== 1) this.sim.setGravity(this.project.gravity ?? 1);
@@ -1469,6 +1472,7 @@ export class App {
     this.net = null;
     this.webView.stopped();
     this.pressed = null;
+    this.pourActive = false;
     this.sim?.dispose();
     this.sim = null;
     this.stage.runRoot.clear();
@@ -1677,6 +1681,40 @@ export class App {
     pos.needsUpdate = true;
   }
 
+  // ------------------------------------------------------------------------------------ water
+  /** the water settings (remembered): pouring from the hand on or off, how fast, the drops' size and
+   *  how many there can be */
+  water = (() => {
+    const d = { pour: false, rate: 60, size: 0.6, cap: 4000 };
+    try { Object.assign(d, JSON.parse(localStorage.getItem('bench.water') ?? '{}'), { pour: false }); } catch { /* (defaults) */ }
+    return d;
+  })();
+  private pourActive = false;
+  private showWater: (() => void) | null = null;
+  private saveWater() {
+    const { rate, size, cap } = this.water;
+    localStorage.setItem('bench.water', JSON.stringify({ rate, size, cap }));
+    this.showWater?.();
+  }
+  setPour(on: boolean) {
+    this.water.pour = on;
+    if (!on && this.pourActive) { this.pourActive = false; this.sim?.fluid.pour(null); this.stage.orbit.enabled = true; }
+    this.showWater?.();
+    this.hint(on ? `Pouring hand: hold the left button where you want water (${this.water.rate} mL a second, from 10 cm above)${this.sim ? '' : '. Press Run first'}  ·  P: back to the grabbing hand` : 'Grabbing hand');
+    if (this.sim && this.lastPointer && this.mode !== 'build') this.handHover(this.lastPointer, false);
+  }
+  /** where the pouring hand is: 10 cm above what the mouse points at (or the bench) */
+  private pourSource(ev: { clientX: number; clientY: number }) {
+    const hit = this.stage.pick(ev, [this.stage.runRoot], false);
+    let at = hit?.point ?? null;
+    if (!at) {
+      const ray = this.stage.rayAt(ev);
+      at = ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), new THREE.Vector3());
+      if (!at || at.distanceTo(ray.origin) > 3000) return null;
+    }
+    return at.clone().add(new THREE.Vector3(0, 10, 0));
+  }
+
   // ------------------------------------------------------------------------------------ the hand (hover)
   /** Run mode, nothing held: the faint ball on what the mouse points at (something it can take), or,
    *  with Shift, the solid ball rolling along the bench (shoving things; the wheel raises it). */
@@ -1694,6 +1732,17 @@ export class App {
       return;
     }
     this.sim.handPush(null);
+    if (this.water.pour) {
+      // pouring: the hand is the blue ball above where the mouse points; hold the button to pour
+      const src = this.pourSource(ev);
+      if (src) {
+        this.hand.setPose('pour');
+        this.hand.place(src, this.stage.camera);
+        this.stage.renderer.domElement.style.cursor = 'crosshair';
+        if (this.pourActive) this.sim.fluid.pour(src, this.water.rate);
+      } else this.hand.hide();
+      return;
+    }
     const hit = this.stage.pick(ev, [this.stage.runRoot], false);
     let o: THREE.Object3D | null = hit?.object ?? null;
     while (o && !o.userData.isBody) o = o.parent;
@@ -1722,6 +1771,20 @@ export class App {
       }
       if (this.mode !== 'build' && ev.button === 0 && this._ins?.mode) { this._ins.click(ev); return; }
       if (this.mode !== 'build' && ev.button === 0 && this.sim) {
+        if (this.water.pour && !ev.ctrlKey) {
+          const src = this.pourSource(ev);
+          if (src) {
+            this.pourActive = true;
+            this.sim.fluid.pour(src, this.water.rate);
+            this.stage.orbit.enabled = false;
+            this.hand.setPose('pour');
+            this.hand.place(src, this.stage.camera);
+            this.hint(`Pouring ${this.water.rate} mL a second: move the mouse to aim, let go to stop  ·  P: back to the grabbing hand`);
+            c.setPointerCapture(ev.pointerId);
+            console.info(`[fluid] pouring from (${src.x.toFixed(1)}, ${src.y.toFixed(1)}, ${src.z.toFixed(1)}) at ${this.water.rate} mL/s`);
+          }
+          return;
+        }
         const hit = this.stage.pick(ev, [this.stage.runRoot], false);
         if (ev.ctrlKey) {
           // Ctrl+click: mark a piece (or unmark it); dragging any marked piece carries them all
@@ -1819,6 +1882,13 @@ export class App {
     c.addEventListener('pointerup', (ev) => {
       const d = this.pointerDown;
       this.pointerDown = null;
+      if (this.pourActive) {
+        this.pourActive = false;
+        this.sim?.fluid.pour(null);
+        this.stage.orbit.enabled = true;
+        if (this.sim) console.info(`[fluid] stopped pouring: ${this.sim.fluid.n} drops (${Math.round(this.sim.fluid.volume)} mL) in all`);
+        return;
+      }
       if (this.pressed) {
         this.pressed.press!(false);
         this.pressed = null;
@@ -1972,6 +2042,7 @@ export class App {
         else { this.selectedWire = null; this.select(null); }
       }
       else if (k === 'delete' || k === 'backspace') { if (this.selectedWire && this.mode === 'build') this.deleteWire(this.selectedWire); else this.deleteSelected(); }
+      else if (k === 'p' && !ev.ctrlKey) this.setPour(!this.water.pour);
       else if (k === 'c' && !ev.ctrlKey) this.toggleWiring();
       else if (k === 'm' && !ev.ctrlKey) this.ins.setMode('ruler');
       else if (k === 'v' && !ev.ctrlKey) this.ins.setMode('meter');
@@ -2181,6 +2252,55 @@ export class App {
       }
       for (const p of problems) this.log(p, 'warn');
     };
+    // water: pour from the hand, how fast, the drops' size, take it all away
+    const waterWrap = el('div', { className: 'tb-menu' });
+    const waterBtn = el('button', { title: 'Water: pour it from the hand while running (P), and how it is worked out' }) as HTMLButtonElement;
+    const pourBox = el('input', { type: 'checkbox' }) as HTMLInputElement;
+    const rateSel = el('select', { className: 'tb-select' }) as HTMLSelectElement;
+    for (const r of [10, 30, 60, 150, 400]) rateSel.append(el('option', { value: String(r), textContent: `${r} mL a second` }));
+    const sizeSelW = el('select', { className: 'tb-select' }) as HTMLSelectElement;
+    for (const [v, label] of [[0.4, '4 mm (fine, slow)'], [0.6, '6 mm'], [0.8, '8 mm'], [1, '1 cm (coarse, fast)']] as [number, string][])
+      sizeSelW.append(el('option', { value: String(v), textContent: label }));
+    const capSel = el('select', { className: 'tb-select' }) as HTMLSelectElement;
+    for (const v of [1000, 2000, 4000, 8000, 16000]) capSel.append(el('option', { value: String(v), textContent: `${v} drops` }));
+    const waterNote = el('div', { className: 'tb-note' });
+    const clearBtn = el('button', { textContent: 'Take all the water away', onclick: () => { this.sim?.fluid.clear(); this.showWater?.(); } }) as HTMLButtonElement;
+    const waterPop = el('div', { className: 'tb-pop', hidden: true },
+      el('label', { className: 'tb-row' }, pourBox, el('span', { textContent: 'Pour from the hand (P)' })),
+      el('label', { className: 'tb-row' }, el('span', { textContent: 'It pours' }), rateSel),
+      el('label', { className: 'tb-row' }, el('span', { textContent: 'Drop size' }), sizeSelW),
+      el('label', { className: 'tb-row' }, el('span', { textContent: 'At most' }), capSel),
+      el('div', { className: 'tb-row' }, clearBtn),
+      waterNote,
+      el('div', { className: 'tb-note', textContent: 'Water is drops that keep their spacing, flow and fall; parts push it and it pushes back (its weight in a cup, a jet\'s shove). Put water in before the run with the Water part (Structure). Smaller drops look finer but cost more: drop size and the most drops count from the next Run.' }));
+    this.showWater = () => {
+      const f = this.sim?.fluid;
+      waterBtn.textContent = this.water.pour ? 'Water: pouring hand' : f && f.n ? `Water: ${Math.round(f.volume)} mL` : 'Water';
+      waterBtn.classList.toggle('active', this.water.pour);
+      pourBox.checked = this.water.pour;
+      rateSel.value = String(this.water.rate);
+      sizeSelW.value = String(this.water.size);
+      capSel.value = String(this.water.cap);
+      const live = f ? `Now: ${f.n} drops, ${Math.round(f.volume)} mL (drops ${f.size} cm, at most ${f.cap})` : 'Not running.';
+      if (waterNote.textContent !== live) waterNote.textContent = live;
+      clearBtn.disabled = !f || !f.n;
+    };
+    pourBox.onchange = () => this.setPour(pourBox.checked);
+    rateSel.onchange = () => { this.water.rate = Number(rateSel.value); this.saveWater(); };
+    sizeSelW.onchange = () => { this.water.size = Number(sizeSelW.value); this.saveWater(); if (this.sim) this.log('water: the new drop size counts from the next Run'); };
+    capSel.onchange = () => { this.water.cap = Number(capSel.value); this.saveWater(); if (this.sim) this.log('water: the most drops counts from the next Run'); };
+    waterBtn.onclick = (e) => {
+      e.stopPropagation();
+      waterPop.hidden = !waterPop.hidden;
+      this.showWater?.();
+      const r = waterBtn.getBoundingClientRect();
+      waterPop.style.left = `${Math.max(4, Math.min(r.left, window.innerWidth - waterPop.offsetWidth - 8))}px`;
+      waterPop.style.top = `${r.bottom + 6}px`;
+    };
+    waterPop.onclick = (e) => e.stopPropagation();
+    document.addEventListener('click', () => (waterPop.hidden = true));
+    waterWrap.append(waterBtn, waterPop);
+    queueMicrotask(() => this.showWater?.());
     // the grid: a button that opens a small panel (snap on/off and its step, parts' own grids)
     const gridWrap = el('div', { className: 'tb-menu' });
     const gridBtn = el('button', { title: 'Snap to a grid while placing and moving parts (G turns it on or off)' }) as HTMLButtonElement;
@@ -2261,6 +2381,7 @@ export class App {
       speed,
       gravity,
       glue,
+      waterWrap,
       soundBtn,
       roomBtn,
       b('pingraph', 'Pin graph', 'Graph pins\' voltages over time while running (a logic analyzer)', () => this.pinGraph.toggle()),
@@ -2373,6 +2494,7 @@ export class App {
 
   private refreshReadouts() {
     for (const f of this.readouts) f();
+    this.showWater?.();
     // (the physics can't keep up with the speed asked for: say how fast it really runs)
     const behind = this.sim && this.mode === 'run' && this.realRate < this.speed * 0.9;
     if (this.sim) this.statusEls.time.textContent = `t = ${this.sim.time.toFixed(2)} s  ·  ${Math.round(this.fps)} fps${behind ? `  ·  slow motion: ${this.realRate.toFixed(2)}x (this PC can't run it any faster)` : ''}`;

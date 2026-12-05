@@ -71,8 +71,8 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   sensor (PMW3901) in the libraries.
 - **Springs and clocks:** coil springs (compression and extension, as stiff as their wire, size and
   material make them), a mainspring you wind from the run panel, and a clock escapement (pendulum or
-  balance wheel) that lets the train on half a tooth a beat: the Spring clock example has a seconds
-  hand. Blocks, plates and rods can be made bendy (a steel ruler, a PETG flexure, a TPU strip), and
+  balance wheel) that lets the train on half a tooth a beat (a pendulum's pallets really strike the
+  escape wheel's teeth): the Spring clock example has a seconds hand. Blocks, plates and rods can be made bendy (a steel ruler, a PETG flexure, a TPU strip), and
   an imported 3D model can be a coil spring, a spiral spring or bendy, its wire and coils worked out
   from the model. Rubber bands go between any two points, and can be made cotton string, yarn or
   fishing line (slack when pushed, breaking when pulled too hard); pushed too far, things take a set
@@ -86,6 +86,11 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   pulled harder than their pull. Round things slow down as they roll, by what they roll on: a marble
   rolls metres on wood, a rubber tyre needs a push to keep going, felt stops a marble in a hand's
   width.
+- **Water:** a Water part fills a cup, a box or any hollow before the run, and the pouring hand
+  (Water menu, or P) pours more while it runs. It flows, sloshes, puddles and pours as one smooth
+  surface, weighs on what holds it and pushes what it hits. A Cup part (any size, see-through in
+  acrylic) holds it. The Cup-balancing platform example keeps a cup of water level and in the
+  middle with two servos and a camera looking up through a clear plate.
 - **Batteries that run down:** what a run uses is gone at the next run, and they lose charge on the
   shelf between sessions (NiMH fast, lithium hardly). Battery time (project settings) speeds it up to
   watch a pack go flat.
