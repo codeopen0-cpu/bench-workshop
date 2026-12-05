@@ -2,13 +2,15 @@
 // parcel of water, about `size` across; the drops keep their spacing (the water doesn't squash), slide
 // past each other, and fall. Where a drop would go into a part it is pushed back out, and the part
 // gets the push the other way: water in a cup weighs on the cup, a jet of water shoves what it hits,
-// a moving wall sweeps the water along. (Not shown: surface tension, splashing into spray, wetting.)
+// a moving wall sweeps the water along. Where it hits hard it throws spray (fluidSpray.ts). (Not
+// shown: surface tension beyond a little cohesion, wetting.)
 //
 // Units as everywhere here: cm, g, s. A drop of size d holds d^3 of water (1 g per cm^3).
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { kickAt, kickTwist } from './kicks';
 import { FluidSurface } from './fluidSurface';
+import { Spray } from './fluidSpray';
 
 type R = typeof RAPIER_NS;
 type Collider = RAPIER_NS.Collider;
@@ -129,6 +131,10 @@ export class FluidSim {
   private fills: WaterBlock[] = [];
   // drawing
   surface: FluidSurface | null = null;
+  /** the fine droplets it throws off where it hits hard */
+  readonly spray: Spray;
+  /** each drop's speed before the water step's pushes (after falling): what it was heading to do */
+  private vPre: Float64Array;
   private runRoot: THREE.Group;
   // what it did (for the log)
   private stat = { ms: 0, steps: 0, pushes: 0, lost: 0, poured: 0, capTold: false, lastLog: 0, maxSpeed: 0, kicks: 0 };
@@ -169,6 +175,7 @@ export class FluidSim {
     this.plB = new Int32Array(N * PLANES);
     this.plC = new Uint8Array(N);
     this.plW = new Float64Array(N * PLANES);
+    this.vPre = new Float64Array(N * 3);
     this.cellOf = new Int32Array(N);
     this.sorted = new Int32Array(N);
     this.tableBits = Math.ceil(Math.log2(N * 2));
@@ -223,6 +230,8 @@ export class FluidSim {
     }
     for (let t = 0; t <= NT; t++) this.dbTab[t] = (this.bTab[Math.min(NT, t + 1)] - this.bTab[Math.max(0, t - 1)]) / ((Math.min(NT, t + 1) - Math.max(0, t - 1)) * this.bStep);
     this.gridSize = Math.max(2, 1.5 * this.h);
+    this.spray = new Spray(this.size);
+    this.runRoot.add(this.spray.points);
   }
 
   /** water placed before the run: filled once the physics has taken its first step (the parts are
@@ -248,6 +257,7 @@ export class FluidSim {
   clear() {
     const had = this.n;
     this.n = 0;
+    this.spray.clear();
     this.fills = [];
     this.surface?.update(this.x, 0);
     this.pending = [];
@@ -287,6 +297,9 @@ export class FluidSim {
     const s = this.stat;
     if (s.steps) {
       console.info(`[fluid] t=${this.time.toFixed(1)} s: ${this.n} drops (${Math.round(this.volume)} mL), meeting ${this.obs.length} shapes; ${(s.ms / s.steps).toFixed(2)} ms a water step; fastest ${Math.round(s.maxSpeed)} cm/s; pushed out of parts ${s.pushes} times, pushes given to ${s.kicks} part-steps; surface ${this.surfStat.tris} triangles, ${(this.surfStat.ms / Math.max(1, this.surfStat.count)).toFixed(2)} ms each; poured ${Math.round(s.poured * this.mass)} mL, lost off the bench ${s.lost}`);
+      const sp = this.spray.stat;
+      if (sp.made || this.spray.n) console.info(`[fluid] spray: ${sp.made} droplets thrown off, ${this.spray.n} in the air now; ${sp.landed} fell back in the water, ${sp.onParts} landed on parts, ${sp.aged} dried up in the air${sp.full ? `, ${sp.full} not made (${this.spray.cap} in the air already)` : ''}`);
+      sp.made = 0; sp.landed = 0; sp.onParts = 0; sp.aged = 0; sp.full = 0;
     }
     this.surfStat.ms = 0; this.surfStat.count = 0;
     s.ms = 0; s.steps = 0; s.pushes = 0; s.lost = 0; s.poured = 0; s.maxSpeed = 0; s.kicks = 0;
@@ -299,8 +312,11 @@ export class FluidSim {
     const g = this.world.gravity;
     this.emit(dt);
     const n = this.n;
-    if (!n) return;
-    const x = this.x, v = this.v, p = this.p;
+    if (!n) {
+      this.spray.clear();
+      return;
+    }
+    const x = this.x, v = this.v, p = this.p, vPre = this.vPre;
     // 1. fall, and where each drop would go
     let lox = Infinity, loy = Infinity, loz = Infinity, hix = -Infinity, hiy = -Infinity, hiz = -Infinity;
     for (let i = 0; i < n; i++) {
@@ -308,10 +324,19 @@ export class FluidSim {
       v[i3] += g.x * dt; v[i3 + 1] += g.y * dt; v[i3 + 2] += g.z * dt;
       const sp = Math.sqrt(v[i3] * v[i3] + v[i3 + 1] * v[i3 + 1] + v[i3 + 2] * v[i3 + 2]);
       if (sp > MAX_SPEED) { const f = MAX_SPEED / sp; v[i3] *= f; v[i3 + 1] *= f; v[i3 + 2] *= f; }
-      for (let c = 0; c < 3; c++) p[i3 + c] = x[i3 + c] + v[i3 + c] * dt;
+      for (let c = 0; c < 3; c++) {
+        p[i3 + c] = x[i3 + c] + v[i3 + c] * dt;
+        vPre[i3 + c] = v[i3 + c];
+      }
       lox = Math.min(lox, x[i3], p[i3]); hix = Math.max(hix, x[i3], p[i3]);
       loy = Math.min(loy, x[i3 + 1], p[i3 + 1]); hiy = Math.max(hiy, x[i3 + 1], p[i3 + 1]);
       loz = Math.min(loz, x[i3 + 2], p[i3 + 2]); hiz = Math.max(hiz, x[i3 + 2], p[i3 + 2]);
+    }
+    // (and near the spray in the air)
+    const sb = this.spray.bounds();
+    if (sb) {
+      lox = Math.min(lox, sb[0]); loy = Math.min(loy, sb[1]); loz = Math.min(loz, sb[2]);
+      hix = Math.max(hix, sb[3]); hiy = Math.max(hiy, sb[4]); hiz = Math.max(hiz, sb[5]);
     }
     // 2. the parts near the water, and which of them each drop might meet
     this.gather(lox, loy, loz, hix, hiy, hiz, dt);
@@ -338,6 +363,15 @@ export class FluidSim {
       maxSp = Math.max(maxSp, Math.sqrt(v[i3] * v[i3] + v[i3 + 1] * v[i3 + 1] + v[i3 + 2] * v[i3 + 2]));
     }
     this.stat.maxSpeed = maxSp;
+    // spray: a drop at the water's surface (not deep in it: fewer neighbours than a full set) stopped
+    // or turned hard throws droplets off; then the droplets in the air fly on
+    const spray = this.spray;
+    for (let i = 0; i < n; i++) {
+      if (this.nc[i] >= 26) continue;
+      const i3 = i * 3;
+      spray.fromImpact(x[i3], x[i3 + 1], x[i3 + 2], this.rad, vPre[i3], vPre[i3 + 1], vPre[i3 + 2], v[i3], v[i3 + 1], v[i3 + 2]);
+    }
+    if (spray.n) spray.step(dt, g, Math.max(0.1, 0.4 * this.size), this.nearWater, this.inPart);
     this.viscosity();
     for (let i = this.n - 1; i >= 0; i--) {
       const y = x[i * 3 + 1];
@@ -763,6 +797,37 @@ export class FluidSim {
   private fillTmp: Int32Array | null = null;
   private seenCells = new Int32Array(27);
 
+  /** is there a drop of the water within a drop's spacing of this point? (a spray droplet falling
+   *  back in: by the neighbour table of this water step) */
+  private nearWater = (px: number, py: number, pz: number) => {
+    const inv = 1 / this.h, mask = (1 << this.tableBits) - 1, x = this.x, r2 = this.size * this.size;
+    const ix = Math.floor(px * inv), iy = Math.floor(py * inv), iz = Math.floor(pz * inv);
+    for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++)
+        for (let c = -1; c <= 1; c++) {
+          const cell = ((((ix + a) * 73856093) ^ ((iy + b) * 19349663) ^ ((iz + c) * 83492791)) >>> 0) & mask;
+          for (let k = this.cellStart[cell]; k < this.cellStart[cell + 1]; k++) {
+            const j3 = this.sorted[k] * 3;
+            const dx = px - x[j3], dy = py - x[j3 + 1], dz = pz - x[j3 + 2];
+            if (dx * dx + dy * dy + dz * dz < r2) return true;
+          }
+        }
+    return false;
+  };
+
+  /** is this point inside a part? (a spray droplet landing on one) */
+  private inPart = (px: number, py: number, pz: number) => {
+    const list = this.grid.get(this.cellKey(px, py, pz));
+    if (list) for (let q = 0; q < list.length; q++) if (this.hitObs(list[q], px, py, pz)) return true;
+    for (let q = 0; q < this.global.length; q++) if (this.hitObs(this.global[q], px, py, pz)) return true;
+    return false;
+  };
+  private hitObs(oi: number, px: number, py: number, pz: number) {
+    const o = this.obs[oi];
+    if (px < o.lo[0] || px > o.hi[0] || py < o.lo[1] || py > o.hi[1] || pz < o.lo[2] || pz > o.hi[2]) return false;
+    return this.sdf(o, px, py, pz) < 0;
+  }
+
   /** every drop's crowding, and the nudges that put it right (each drop and its neighbours share) */
   private solveDensity(dt: number) {
     const n = this.n, p = this.p, h = this.h, h2 = this.h2, K6 = this.K6, KS = this.KS, inv0 = 1 / this.rho0;
@@ -897,6 +962,7 @@ export class FluidSim {
   private waterSteps = 0;
   sync() {
     const n = this.n;
+    this.spray.sync();
     if (!n && !this.surface) return;
     if (!this.surface) {
       this.surface = new FluidSurface(this.size);
@@ -912,6 +978,7 @@ export class FluidSim {
   private surfStat = { ms: 0, count: 0, tris: 0 };
 
   dispose() {
+    this.spray.dispose();
     this.surface?.dispose();
     this.surface = null;
     this.n = 0;

@@ -11,7 +11,7 @@ import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { kickAt, kickTwist } from './kicks';
 import { invInertia } from './mechanics';
-import { escContacts, escSolve, type P2 } from './escape2d';
+import { escContacts, escSolve, leverStep, type P2 } from './escape2d';
 import type { EscapementDef, SpringDef } from './parts/types';
 import { KGCM } from './parts/types';
 import type { Group, JointRec, Member } from './sim';
@@ -40,6 +40,9 @@ export interface SpringState {
   slipTold: boolean;
   /** the most it was moved from rest (cm, rad; ball: bend stress as a share of breaking) */
   peak: number;
+  /** a balance's hairspring: its escapement pushes with it, in the same small steps as its lever and
+   *  teeth (the engine's motor is left slack) */
+  own?: boolean;
   /** ball: stiffness and damping about the world's x, y, z at the start (the joint's frame), and the targets */
   kAxes?: [number, number, number];
   cAxes?: [number, number, number];
@@ -91,6 +94,16 @@ interface EscState {
   view: PartView;
   wheel: JointRec;
   osc: JointRec;
+  /** a balance's Swiss lever: its arbor's joint */
+  lever?: JointRec;
+  /** the most smaller steps the lever escapement has taken in one (debug) */
+  substeps?: number;
+  /** the impulse pin has pushed the lever (debug: told once) */
+  pinTold?: boolean;
+  ownTold?: boolean;
+  /** the lever escapement's three spins as it left them last step (wheel, lever, balance): what the
+   *  engine's step did to them since (the mainspring, the hairspring) is what it will do again */
+  vSet?: number[];
   /** its natural swing (rad/s), once known */
   omegaN?: number;
   /** its pallets are off the teeth (swung past their arcs): the wheel runs free */
@@ -358,6 +371,11 @@ export class ElasticSim {
         // round to a target (its error wraps at half a turn), so the motor carries at most a quarter
         // turn of it (and the stiffness, solved with the step: stable however stiff), and the rest of
         // a spring wound several turns pushes as a plain torque on both sides
+        if (st.own) {
+          // (slack, not off: both 0 would divide 0 by 0 in the engine's motor)
+          (rec.joint as RAPIER_NS.RevoluteImpulseJoint).configureMotorPosition(a, 0, 1e-6);
+          continue;
+        }
         const held = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, now));
         (rec.joint as RAPIER_NS.RevoluteImpulseJoint).configureMotorPosition(a - held, st.def.k, st.damping);
         if (held !== now) {
@@ -525,12 +543,14 @@ export class ElasticSim {
     const wheel = joints.find((j) => j.view === view && j.def.b === def.wheel);
     const osc = joints.find((j) => j.view === view && j.def.b === def.osc);
     if (!wheel || !osc) return;
+    const lever = def.lever ? joints.find((j) => j.view === view && j.def.b === def.lever) : undefined;
+    if (def.lever && !lever) return;
     const phi = (def.impulseDeg * Math.PI) / 180;
     const e: EscState = {
       def, view, wheel, osc, zero: 0, oscTotal: 0, oscLast: relAngle(osc.ga, osc.gb, osc.axis), engaged: false, s: 1, dir: 0,
       wheelLast: relAngle(wheel.ga, wheel.gb, wheel.axis), wheelTotal: 0, wheelAt: 0, thAt: 0,
       r: (2 * phi) / (Math.PI / def.teeth), phi, locked: null, beats: [], amp: 0, ampNow: 0, kicked: false, told: new Set(), holdTorque: 200 * KGCM,
-      memberOf, deepest: 0,
+      memberOf, deepest: 0, lever,
     };
     if (def.kind === 'pendulum') {
       // the middle: where the bob hangs straight down (whichever way the part was put)
@@ -551,6 +571,7 @@ export class ElasticSim {
     // (the escape wheel's joint: its motor holds it, or lets it go)
     (wheel.joint as RAPIER_NS.RevoluteImpulseJoint).configureMotorModel(this.R.MotorModel.ForceBased);
     this.escapements.push(e);
+    if (def.leverGeom && memberOf) console.info(`[escapement] ${view.inst.name}: Swiss lever: banks at ${def.leverGeom.bankDeg.toFixed(1)} deg, the balance's lift ${(2 * def.leverGeom.liftDeg).toFixed(0)} deg, impulse pin ${(def.leverGeom.rp * 20).toFixed(2)} mm across, ${def.leverGeom.rr.toFixed(2)} cm out on the roller; lever ${def.leverGeom.Lp.toFixed(2)} cm to its fork`);
     if (def.geom && memberOf) console.info(`[escapement] ${view.inst.name}: real shapes: ${def.geom.teeth} teeth (tips ${def.geom.Rt.toFixed(2)} cm, roots ${def.geom.Rr.toFixed(2)} cm), pallets ${(def.geom.wp * 10).toFixed(1)} mm wide, arbor ${def.geom.arbor.toFixed(2)} cm above the wheel`);
     else console.info(`[escapement] ${view.inst.name}: ${def.kind}, ${def.teeth} teeth, push +-${def.impulseDeg} deg, lever ${e.r.toFixed(2)}`);
   }
@@ -609,8 +630,9 @@ export class ElasticSim {
       const c = o.rb.worldCom();
       kickAt(o.rb, { x: F.x, y: F.y, z: F.z }, { x: c.x, y: c.y, z: c.z });
     };
-    // its first nudge: as if swung by hand to `startDeg` and let go at the middle
-    if (!e.kicked) {
+    // its first nudge: as if swung by hand to `startDeg` and let go at the middle (a lever's balance a
+    // step late: once its shapes have met the train's push on the wheel, and know it)
+    if (!e.kicked && !(e.lever && !e.vSet)) {
       e.kicked = true;
       const A = (e.def.startDeg * Math.PI) / 180;
       let omegaN = 0;
@@ -625,6 +647,9 @@ export class ElasticSim {
       if (io > 0 && omegaN > 0 && A > 0) {
         swingBy((A * omegaN) / io);
         console.info(`[escapement] ${e.view.inst.name}: set swinging to ${e.def.startDeg} deg (natural ${(TAU / omegaN).toFixed(2)} s a swing)`);
+        // (a lever's shapes meet before the engine's first step moves anything: else the balance
+        //  swings its pin into the fork's wall, unchecked for a step)
+        if (e.lever && e.def.geom && e.memberOf) this.escapeLever(e);
       }
     }
     // a pendulum's air drag and its suspension's losses (a balance's are in its hairspring): Q about
@@ -707,7 +732,7 @@ export class ElasticSim {
   /** After the engine's step and the gears' (the spring has pushed the train on, and the gears have
    *  turned the escape wheel to keep their ratio): the escapements' teeth and pallets meet. */
   afterStep() {
-    for (const e of this.escapements) if (e.def.geom && e.memberOf) this.escapeShapes(e);
+    for (const e of this.escapements) if (e.def.geom && e.memberOf) (e.lever ? this.escapeLever(e) : this.escapeShapes(e));
   }
   private escapeShapes(e: EscState) {
     const g = e.def.geom!;
@@ -805,6 +830,145 @@ export class ElasticSim {
     if (deep > (e.deepest ?? 0) + 0.2 * (g.Rt - g.Rr) / 4) {
       e.deepest = deep;
       console.info(`[escapement] ${e.view.inst.name}: a tooth and a pallet overlapped ${(deep * 10).toFixed(2)} mm (teeth ${((g.Rt - g.Rr) * 10).toFixed(1)} mm tall)`);
+    }
+  }
+
+  /** A balance's Swiss lever (escape2d.ts leverStep): the escape wheel (with its train), the lever
+   *  and the balance meet over the coming step in as many smaller steps as it takes, as real shapes;
+   *  then each is given the speed it ends with, and set where those smaller steps put it (less what
+   *  the engine's own step will move it). */
+  private escapeLever(e: EscState) {
+    const g = e.def.geom!, L = e.def.leverGeom!;
+    const fm = e.memberOf!(e.wheel.aKey), wm = e.memberOf!(e.wheel.bKey), lm = e.memberOf!(e.lever!.bKey), bm = e.memberOf!(e.osc.bKey);
+    if (!fm || !wm || !lm || !bm) return;
+    const f = e.wheel.ga, w = e.wheel.gb, l = e.lever!.gb, o = e.osc.gb;
+    const pose = (m: Member, gr: Group) => {
+      const q = quat(gr.rb.rotation());
+      return { p: m.offPos.clone().applyQuaternion(q).add(v3(gr.rb.translation())), q: q.multiply(m.offRot) };
+    };
+    const F = pose(fm, f), W = pose(wm, w), Lv = pose(lm, l), Bo = pose(bm, o);
+    const qi = F.q.clone().invert();
+    const flat = (p: THREE.Vector3): P2 => {
+      const r = p.clone().sub(F.p).applyQuaternion(qi);
+      return [r.x, r.z];
+    };
+    const turn = (q: THREE.Quaternion) => {
+      const r = qi.clone().multiply(q);
+      return 2 * Math.atan2(r.y, r.w);
+    };
+    const ny = new THREE.Vector3(0, 1, 0).applyQuaternion(F.q); // (the plane's +y: the way all three turn)
+    const spin = (gr: Group) => v3(gr.rb.angvel()).sub(v3(f.rb.angvel())).dot(ny);
+    // a body turning about its arbor (the lever's and the balance's): 1 / its inertia there, and how to
+    // turn it on (a push at its centre of mass, as a twist alone would be undone by the arbor)
+    const pivoted = (gr: Group, j: JointRec) => {
+      const pivot = j.la.clone().applyQuaternion(quat(f.rb.rotation())).add(v3(f.rb.translation()));
+      const rc = v3(gr.rb.worldCom()).sub(pivot);
+      rc.sub(ny.clone().multiplyScalar(rc.dot(ny)));
+      const d2 = rc.lengthSq();
+      const own = invInertia(gr.rb, ny);
+      const inv = own > 0 ? 1 / (1 / own + gr.rb.mass() * d2) : 0;
+      /** its spin about the arbor changed by `dw` exactly as the arbor allows (its centre of mass moving
+       *  round the arbor with it), so the engine's joint has nothing to undo */
+      const spinBy = (dw: number) => {
+        if (!gr.rb.isDynamic() || !dw) return;
+        const av = gr.rb.angvel(), lv = gr.rb.linvel();
+        const rf = v3(gr.rb.worldCom()).sub(pivot);
+        const dl = ny.clone().cross(rf).multiplyScalar(dw);
+        gr.rb.setAngvel({ x: av.x + ny.x * dw, y: av.y + ny.y * dw, z: av.z + ny.z * dw }, true);
+        gr.rb.setLinvel({ x: lv.x + dl.x, y: lv.y + dl.y, z: lv.z + dl.z }, true);
+      };
+      const rotate = (a: number) => {
+        if (!gr.rb.isDynamic() || !a) return;
+        const rq = new THREE.Quaternion().setFromAxisAngle(ny, a);
+        const q = rq.clone().multiply(quat(gr.rb.rotation()));
+        const p = v3(gr.rb.translation()).sub(pivot).applyQuaternion(rq).add(pivot);
+        gr.rb.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+        gr.rb.setTranslation({ x: p.x, y: p.y, z: p.z }, true);
+      };
+      return { inv, spinBy, rotate };
+    };
+    this.mech?.settle();
+    const iw = w.rb.isDynamic() ? (this.mech ? this.mech.effInv(w.rb, ny) : invInertia(w.rb, ny)) : 0;
+    const PL = pivoted(l, e.lever!), PB = pivoted(o, e.osc);
+    const ang0 = [turn(W.q), turn(Lv.q), turn(Bo.q)];
+    const w0 = [spin(w), spin(l), spin(o)];
+    // The hairspring pushes here, in step with the shapes (its motor in the engine is left slack), and
+    // the lever is poised (its weight balanced on its arbor, as a watch's is): the engine's own step
+    // then has nothing more to give either of them.
+    const hs = this.byJoint.get(e.osc);
+    if (!e.ownTold) {
+      e.ownTold = true;
+      if (hs) hs.own = true;
+      if (l.rb.isDynamic()) l.rb.setGravityScale(0, true);
+      console.info(`[escapement] ${e.view.inst.name}: the hairspring ${hs ? `(k ${hs.def.k.toExponential(2)})` : '(none found)'} and the poised lever are worked with the shapes`);
+    }
+    let hair = 0;
+    if (hs && !hs.broken && PB.inv > 0) {
+      const a = relAngle(e.osc.ga, e.osc.gb, e.osc.axis);
+      let d = a - hs.last;
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      const disp = hs.total + d - hs.rest - hs.wind;
+      const s = e.osc.axis.clone().applyQuaternion(quat(e.osc.ga.rb.rotation())).dot(ny) >= 0 ? 1 : -1;
+      hair = (-hs.def.k * s * disp - hs.damping * w0[2]) * PB.inv * this.dt;
+    }
+    // The engine's next step will push the wheel on again (the mainspring through the train) before
+    // it moves it: as much as it did last step. The shapes meet with that push in already, and the
+    // wheel is left that much slower, so it ends the step as the shapes allow.
+    const dv = [e.vSet ? w0[0] - e.vSet[0] : 0, 0, 0];
+    if (Math.abs(dv[0]) > 50) dv[0] = 0; // (a grab or a knock, not the train's steady push)
+    const ang = ang0.slice(), ws = w0.map((x, i) => x + dv[i]);
+    ws[2] += hair;
+    const r = leverStep(g, L, flat(W.p), flat(Lv.p), flat(Bo.p), ang, ws, [iw, PL.inv, PB.inv], this.dt);
+    const want = ws.map((x, i) => x - dv[i]);
+    // their new speeds
+    const tw = iw > 0 ? (want[0] - w0[0]) / iw : 0;
+    if (tw && w.rb.isDynamic()) {
+      kickTwist(w.rb, { x: ny.x * tw, y: ny.y * tw, z: ny.z * tw });
+      if (f.rb.isDynamic()) kickTwist(f.rb, { x: -ny.x * tw, y: -ny.y * tw, z: -ny.z * tw });
+      this.mech?.settle(); // (the train with its wheel)
+    }
+    PL.spinBy(want[1] - w0[1]);
+    PB.spinBy(want[2] - w0[2]);
+    // (and the frame the other way: the teeth, the banking pins and the hairspring push on it too)
+    const back = (PL.inv > 0 ? (want[1] - w0[1]) / PL.inv : 0) + (PB.inv > 0 ? (want[2] - w0[2]) / PB.inv : 0);
+    if (back && f.rb.isDynamic()) kickTwist(f.rb, { x: -ny.x * back, y: -ny.y * back, z: -ny.z * back });
+    e.vSet = [spin(w), spin(l), spin(o)];
+    // and where the smaller steps took them, less the engine's next step at those speeds
+    const off = (i: number) => {
+      let d = ang[i] - (ang0[i] + ws[i] * this.dt);
+      d = Math.atan2(Math.sin(d), Math.cos(d));
+      return Math.abs(d) > 1e-7 ? d : 0;
+    };
+    const dw = off(0);
+    if (dw && w.rb.isDynamic() && !(this.mech?.nudge(w.rb, ny, dw))) {
+      const rq = new THREE.Quaternion().setFromAxisAngle(ny, dw);
+      const q = rq.multiply(quat(w.rb.rotation()));
+      w.rb.setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }, true);
+    }
+    PL.rotate(off(1));
+    PB.rotate(off(2));
+    // the beat: a tooth on the other pallet now; and what the debug log wants to know
+    for (const c of r.pushed) {
+      if (c.what === 'tooth' && (c.tooth ?? -1) >= 0 && c.pallet !== e.lastPallet) {
+        if (e.lastPallet === undefined) console.info(`[escapement] ${e.view.inst.name}: first tick: tooth ${c.tooth} on the ${c.pallet ? 'right' : 'left'} pallet stone`);
+        e.lastPallet = c.pallet;
+        e.beats.push(this.now());
+        if (e.beats.length > 12) e.beats.shift();
+        e.amp = e.ampNow;
+        e.ampNow = 0;
+      }
+      if (c.what === 'fork' && !e.pinTold) {
+        e.pinTold = true;
+        console.info(`[escapement] ${e.view.inst.name}: the impulse pin met the fork (balance at ${((ang0[2] * 180) / Math.PI).toFixed(1)} deg, lever at ${((ang0[1] * 180) / Math.PI).toFixed(1)} deg)`);
+      }
+    }
+    if (r.substeps > (e.substeps ?? 0) + 3) {
+      e.substeps = r.substeps;
+      console.info(`[escapement] ${e.view.inst.name}: swinging ${((Math.abs(w0[2]) * 180) / Math.PI).toFixed(0)} deg/s: met in ${r.substeps} smaller steps a step`);
+    }
+    if (r.deepest > (e.deepest ?? 0) + 0.002) {
+      e.deepest = r.deepest;
+      console.info(`[escapement] ${e.view.inst.name}: two of its shapes overlapped ${(r.deepest * 10).toFixed(3)} mm (impulse pin ${(L.rp * 20).toFixed(2)} mm across)`);
     }
   }
 

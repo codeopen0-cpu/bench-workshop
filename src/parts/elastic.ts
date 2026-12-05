@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { boxMesh, cylMesh, group, mat, mesh } from './geo';
 import type { BodyDef, ColliderDef, EscapementDef, JointDef, MechDef, PartType, V3 } from './types';
-import { escGeometry, type EscGeom, type P2 } from '../escape2d';
+import { escGeometry, leverGeometry, type EscGeom, type LeverGeom, type P2 } from '../escape2d';
 
 /** an elastic material: E and G in GPa, stresses in MPa, density g/cm^3; zeta: how fast it stops
  *  ringing (share of critical damping); brittle: it snaps instead of bending for good */
@@ -426,24 +426,6 @@ export const mainspringPart: PartType = {
 
 // ------------------------------------------------------------------------------------------ escapement
 
-/** The anchor: the fork that rocks with the pendulum, its two pallets catching the escape wheel's
- *  teeth, one each side, spanning about seven and a half teeth as a Graham anchor does. Drawn in the
- *  pendulum's frame (its arbor at the origin, the wheel's centre `zp` below along -z, the wheel's
- *  plane `dy` along y). (A balance wheel's escapement: its look only.) */
-function anchorGroup(rw: number, m: number, teeth: number, zp: number, dy: number) {
-  const g = group();
-  const ra = rw + m; // (the teeth's tips)
-  const half = Math.min(Math.PI / 3, (3.75 * 2 * Math.PI) / teeth);
-  const steel = '#5b6470', polished = '#d5d8dc';
-  for (const s of [-1, 1]) {
-    const ux = s * Math.sin(half), uz = Math.cos(half);
-    const tipR = ra + 0.02, outR = ra + 2 * m;
-    g.add(flatBar(ux * tipR, uz * tipR - zp, ux * outR, uz * outR - zp, Math.max(0.1, m * 0.9), polished, dy, 0.26));
-    g.add(flatBar(0, 0, ux * outR, uz * outR - zp, Math.max(0.12, m * 1.4), steel, dy));
-  }
-  g.add(cylMesh(Math.max(0.15, m * 2), 0.3, steel, 0, dy, 0, 16)); // (its hub on the arbor)
-  return g;
-}
 /** a flat bar between two points in a plane at height y (x, z in the plane) */
 function flatBar(x1: number, z1: number, x2: number, z2: number, w: number, color: string, y: number, h = 0.14) {
   const dx = x2 - x1, dz = z2 - z1;
@@ -533,11 +515,27 @@ function escAnchorVisual(g: EscGeom, tp: number, dy: number, m: number) {
   return out;
 }
 
+/** A balance's Swiss lever as the physics has it: two ruby pallet stones on arms from the hub, the
+ *  lever's arm out to the fork with its two prongs (their tips sloped into the slot: the horns). */
+function leverVisual(g: EscGeom, L: LeverGeom, tp: number, dy: number) {
+  const out = group();
+  const steel = '#5b6470', ruby = '#c2185b';
+  for (const pal of g.pallets) {
+    out.add(mesh(slab(pal, tp, dy), ruby, 0, 0, 0, { metalness: 0.1, roughness: 0.15 }));
+    const x = (pal[2][0] + pal[3][0]) / 2, z = (pal[2][1] + pal[3][1]) / 2;
+    out.add(flatBar(0, 0, x, z, Math.max(0.1, g.wp * 1.4), steel, dy, tp * 0.7));
+  }
+  out.add(mesh(slab(L.arm, tp * 0.8, dy), steel, 0, 0, 0, { metalness: 0.8, roughness: 0.3 }));
+  for (const pr of L.prongs) out.add(mesh(slab(pr, tp * 0.8, dy), steel, 0, 0, 0, { metalness: 0.8, roughness: 0.3 }));
+  out.add(cylMesh(Math.max(0.1, (L.arm[1][0] - L.arm[0][0]) * 1.2), tp * 1.4, steel, 0, dy, 0, 16)); // (its hub)
+  return out;
+}
+
 export const escapementPart: PartType = {
   id: 'escapement',
   name: 'Escapement (clock)',
   category: 'Motion',
-  description: 'What makes a clock tick: an escape wheel (a gear: mesh it with the last wheel of your train) and an anchor rocking with the pendulum, its two pallets dipping into the teeth of the wheel in turn. They are real shapes that touch: a tooth rests on the side of a pallet (locking the train while the pendulum swings), slides off its pointed tip as the pallet lifts out (pushing the pendulum on), and the wheel drops half a tooth onto the other pallet: tick. So the train turns at the pace of the pendulum, not as fast as the spring can spin it. Put it on an upright face with the pendulum hanging down (turn it with R); a balance wheel works any way up (its escapement is worked out, not shaped). A 24.8 cm pendulum swings once a second. Its status shows the beats per minute and the swing; without a wound spring the swing dies away and it stops. Swung too far, a pallet runs into the bottom of the teeth and the anchor bangs to a stop, as a real one does.',
+  description: 'What makes a clock tick: an escape wheel (a gear: mesh it with the last wheel of your train) and an anchor rocking with the pendulum, its two pallets dipping into the teeth of the wheel in turn. They are real shapes that touch: a tooth rests on the side of a pallet (locking the train while the pendulum swings), slides off its pointed tip as the pallet lifts out (pushing the pendulum on), and the wheel drops half a tooth onto the other pallet: tick. So the train turns at the pace of the pendulum, not as fast as the spring can spin it. Put it on an upright face with the pendulum hanging down (turn it with R). With a balance wheel instead (it works any way up) it is a Swiss lever escapement, as in a watch: the pallets ride on a lever of their own, held on one of two banking pins between beats; each time the balance swings through its middle, the ruby impulse pin on its roller drops into the fork at the end of the lever, knocks it off its banking pin (unlocking the wheel), gets its push from the fork as the tooth slides off the pallet, and leaves the fork as the lever lands on the other banking pin, so the balance swings on free. A 24.8 cm pendulum swings once a second. Its status shows the beats per minute and the swing; without a wound spring the swing dies away and it stops. Swung too far, a pallet runs into the bottom of the teeth and the anchor bangs to a stop, as a real one does.',
   swatch: '#d8b46a',
   params: [
     { key: 'kind', label: 'Swings by', kind: 'select', options: [{ value: 'pendulum', label: 'Pendulum (needs to hang)' }, { value: 'balance', label: 'Balance wheel and hairspring' }] },
@@ -555,66 +553,104 @@ export const escapementPart: PartType = {
     const teeth = Math.round(p.teeth), m = p.module;
     const rw = (m * teeth) / 2;
     const pend = p.kind !== 'balance';
-    // a pendulum's anchor and wheel as real shapes (escape2d.ts): they set where its arbor goes
-    const geom = pend ? escGeometry(teeth, m, p.impulse) : null;
-    const zp = geom ? geom.arbor : rw * 1.45 + 0.25; // (the pallets' arbor, above the wheel)
+    // the escape wheel and the pallets as real shapes (escape2d.ts): a pendulum's anchor (a deadbeat),
+    // or a balance's Swiss lever (its own lever, fork and banking pins, and the balance's impulse pin)
+    const geom = escGeometry(teeth, m, p.impulse, !pend);
+    const lev = pend ? null : leverGeometry(geom, p.impulse);
+    const zp = geom.arbor; // (the pallets' arbor, above the wheel)
     const tf = 0.3, yw = tf + 0.2, tw = 0.25, yo = yw + tw / 2 + 0.25;
-    const frameVis = group(
-      boxMesh(Math.max(2.4, rw * 2 + 1), tf, zp + rw + 1.2, '#4a3b2a', 0, tf / 2, (zp - rw) / 2 + 0.1),
-      cylMesh(0.08, yo + 0.3, '#b9bec7', 0, (yo + 0.3) / 2, 0, 10),
-      cylMesh(0.08, yo + 0.3, '#b9bec7', 0, (yo + 0.3) / 2, zp, 10),
-    );
-    const wheelVis = geom ? escWheelVisual(geom, tw) : group(mesh(wheelGeometry(teeth, m, tw, true), '#d8b46a', 0, 0, 0, { metalness: 0.6, roughness: 0.35 }));
-    let oscBody: BodyDef, oscSpring: JointDef['spring'];
+    const dy = yw + tw / 2 - yo, tp = tw; // (pallets in the wheel's plane, as thick as it)
+    const rbal = Math.max(0.6, rw * 1.1), zb = lev ? zp + lev.D : 0, yb = yo + 0.45; // (the balance)
+    const frameVis = lev
+      ? group(
+          boxMesh(Math.max(2.4, rw * 2 + 1, rbal * 2 + 0.6), tf, zb + rbal + rw + 1.1, '#4a3b2a', 0, tf / 2, (zb + rbal - rw - 0.7) / 2),
+          cylMesh(0.08, yo + 0.3, '#b9bec7', 0, (yo + 0.3) / 2, 0, 10),
+          cylMesh(0.08, yo + 0.3, '#b9bec7', 0, (yo + 0.3) / 2, zp, 10),
+          cylMesh(0.08, yb + 0.3, '#b9bec7', 0, (yb + 0.3) / 2, zb, 10),
+          // the banking pins, either side of the lever's arm
+          ...lev.banks.map((b) => cylMesh(lev.rbank, yw + tw - tf, '#c9a45a', b[0], (tf + yw + tw) / 2, zp + b[1], 12)),
+        )
+      : group(
+          boxMesh(Math.max(2.4, rw * 2 + 1), tf, zp + rw + 1.2, '#4a3b2a', 0, tf / 2, (zp - rw) / 2 + 0.1),
+          cylMesh(0.08, yo + 0.3, '#b9bec7', 0, (yo + 0.3) / 2, 0, 10),
+          cylMesh(0.08, yo + 0.3, '#b9bec7', 0, (yo + 0.3) / 2, zp, 10),
+        );
+    const wheelVis = escWheelVisual(geom, tw);
+    const bodies: BodyDef[] = [];
+    let oscSpring: JointDef['spring'];
     if (pend) {
       const L = p.L, bob = p.bob, br = Math.min(3, Math.max(0.6, Math.cbrt(bob / 8.5) * 0.9));
       const rod = boxMesh(0.12, 0.08, L, '#b9bec7', 0, 0, -L / 2);
       // the anchor in the plane of the wheel (the arbor of the pendulum is a little in front of it)
-      const dy = yw + tw / 2 - yo, tp = tw; // (pallets as thick as the wheel: a hand on its arbor clears them)
-      const anchorVis = geom ? escAnchorVisual(geom, tp, dy, m) : anchorGroup(rw, m, teeth, zp, dy);
-      oscBody = {
+      bodies.push({
         name: 'osc', pos: [0, yo, zp], mass: bob + 2,
         colliders: [
           { shape: { kind: 'cylinder', halfHeight: 0.3, radius: br }, pos: [0, 0, -L] },
-          ...(geom ? geom.pallets.map((pal) => slabHull(pal, tp, dy, PALLET_GROUP)) : []),
+          ...geom.pallets.map((pal) => slabHull(pal, tp, dy, PALLET_GROUP)),
         ],
-        visual: group(rod, anchorVis, cylMesh(br, 0.6, '#c9a45a', 0, 0, -L, 32)),
-      };
+        visual: group(rod, escAnchorVisual(geom, tp, dy, m), cylMesh(br, 0.6, '#c9a45a', 0, 0, -L, 32)),
+      });
     } else {
-      const rb = Math.max(0.6, rw * 1.1), mb = 3 * (rb / 1) ** 2;
-      // the hairspring for the asked swing time: k = I (2 pi / T)^2, with the inertia of its solid
-      // shape (a disc: I = m r^2 / 2; that's what the physics turns)
-      const I = (mb * rb * rb) / 2;
+      const lv = lev!;
+      // the lever: pallets, arm and fork (its own arbor where a pendulum's anchor would be). Light
+      // beside the balance, as a watch's is (about a fiftieth of its inertia: a heavier one lags its
+      // pin and stops short of its banking pin); its inertia is about its mass x (Lt^2 + arbor^2) / 4.7
+      const Ibal = (3 * rbal * rbal * rbal * rbal) / 2;
+      const leverMass = Math.max(0.01, Ibal / 50 / ((lv.Lt * lv.Lt + zp * zp) / 4.7));
+      bodies.push({
+        name: 'lever', pos: [0, yo, zp], mass: leverMass,
+        colliders: [lv.arm, ...lv.prongs, ...geom.pallets].map((o) => slabHull(o, tp * 0.8, dy, PALLET_GROUP)),
+        visual: leverVisual(geom, lv, tp, dy),
+      });
+      // the balance: rim, crossing, hairspring; under it the roller with the ruby impulse pin, reaching
+      // down into the lever's plane. The hairspring for the asked swing time: k = I (2 pi / T)^2, with
+      // the inertia of its solid shape (a disc: I = m r^2 / 2; that's what the physics turns)
+      const mb = 3 * rbal * rbal;
+      const I = (mb * rbal * rbal) / 2;
       oscSpring = { k: I * ((2 * Math.PI) / Math.max(0.1, p.period)) ** 2, zeta: 0.004, label: 'the hairspring' };
-      oscBody = {
-        name: 'osc', pos: [0, yo, zp], mass: mb,
-        colliders: [{ shape: { kind: 'cylinder', halfHeight: 0.08, radius: rb } }],
+      const pinLen = yb - (yw + tw / 2) + tp / 2;
+      bodies.push({
+        name: 'osc', pos: [0, yb, zb], mass: mb,
+        colliders: [{ shape: { kind: 'cylinder', halfHeight: 0.08, radius: rbal } }],
         visual: group(
-          mesh(new THREE.TorusGeometry(rb, 0.07, 8, 40).rotateX(Math.PI / 2), '#c9a45a', 0, 0, 0, { metalness: 0.7, roughness: 0.3 }),
-          boxMesh(rb * 2, 0.06, 0.08, '#c9a45a'),
-          mesh(spiralGeometry(4, 0.01, 0.06, 0.1, rb * 0.5, 0, 0), '#3b3f45', 0, 0.06, 0, { side: THREE.DoubleSide }),
+          mesh(new THREE.TorusGeometry(rbal, 0.07, 8, 40).rotateX(Math.PI / 2), '#c9a45a', 0, 0, 0, { metalness: 0.7, roughness: 0.3 }),
+          boxMesh(rbal * 2, 0.06, 0.08, '#c9a45a'),
+          mesh(spiralGeometry(4, 0.01, 0.06, 0.1, rbal * 0.5, 0, 0), '#3b3f45', 0, 0.06, 0, { side: THREE.DoubleSide }),
+          cylMesh(0.05, 0.45, '#5b6470', 0, -0.2, 0, 10), // (its staff)
+          cylMesh(lv.rr * 1.3, 0.05, '#b9bec7', 0, -0.3, 0, 24), // (the roller)
+          cylMesh(lv.rp, pinLen, '#c2185b', 0, -pinLen / 2, -lv.rr, 10), // (the impulse pin)
         ),
-      };
+      });
     }
-    // (a pendulum's pallets: their locking arcs reach 15 degrees past the push either side)
-    const esc: EscapementDef = { wheel: 'wheel', osc: 'osc', frame: 'frame', teeth, impulseDeg: pend ? p.impulse : p.impulse * 5, startDeg: pend ? p.start : Math.max(p.start, 90), kind: pend ? 'pendulum' : 'balance', ...(geom ? { geom } : {}) };
+    const esc: EscapementDef = {
+      wheel: 'wheel', osc: 'osc', frame: 'frame', teeth, impulseDeg: p.impulse, startDeg: pend ? p.start : Math.max(p.start, 90),
+      kind: pend ? 'pendulum' : 'balance', geom, ...(lev ? { lever: 'lever', leverGeom: lev } : {}),
+    };
     return {
       bodies: [
-        { name: 'frame', pos: [0, 0, 0], mass: 20, colliders: [{ shape: { kind: 'box', hx: Math.max(1.2, rw + 0.5), hy: tf / 2, hz: (zp + rw + 1.2) / 2 }, pos: [0, tf / 2, (zp - rw) / 2 + 0.1] }], visual: frameVis },
+        { name: 'frame', pos: [0, 0, 0], mass: 20,
+          colliders: lev
+            ? [{ shape: { kind: 'box', hx: Math.max(1.2, rw + 0.5, rbal + 0.3), hy: tf / 2, hz: (zb + rbal + rw + 1.1) / 2 }, pos: [0, tf / 2, (zb + rbal - rw - 0.7) / 2] }]
+            : [{ shape: { kind: 'box', hx: Math.max(1.2, rw + 0.5), hy: tf / 2, hz: (zp + rw + 1.2) / 2 }, pos: [0, tf / 2, (zp - rw) / 2 + 0.1] }],
+          visual: frameVis },
         { name: 'wheel', pos: [0, yw + tw / 2, 0], mass: Math.max(0.5, Math.PI * rw * rw * tw * 8.5 * 0.6),
-          colliders: geom
-            // (its rim up to the teeth's roots; the teeth meet the pallets in escape2d.ts, as the
-            //  teeth of every gear here meet other gears in mechanics.ts, not in the physics engine)
-            ? [{ shape: { kind: 'cylinder', halfHeight: tw / 2, radius: geom.Rr }, groups: TEETH_GROUP }]
-            : [{ shape: { kind: 'cylinder', halfHeight: tw / 2, radius: Math.max(0.05, rw - 1.25 * m) } }],
+          // (its rim up to the teeth's roots; the teeth meet the pallets in escape2d.ts, as the teeth of
+          //  every gear here meet other gears in mechanics.ts, not in the physics engine)
+          colliders: [{ shape: { kind: 'cylinder', halfHeight: tw / 2, radius: geom.Rr }, groups: TEETH_GROUP }],
           visual: wheelVis },
-        oscBody,
+        ...bodies,
       ],
       joints: [
         // (the escape wheel: no motor of its own; the escapement holds it and lets it go)
         { kind: 'revolute', name: 'escape', a: 'frame', b: 'wheel', anchor: [0, yw, 0], axis: [0, 1, 0] },
-        // (the pallets' arbor: frictionless (a pendulum's suspension spring), or the hairspring)
-        { kind: 'revolute', name: 'pallets', a: 'frame', b: 'osc', anchor: [0, yo, zp], axis: [0, 1, 0], ...(oscSpring ? { spring: oscSpring } : {}) },
+        ...(pend
+          // (the pendulum's arbor: frictionless, its suspension spring)
+          ? [{ kind: 'revolute' as const, name: 'pallets', a: 'frame', b: 'osc', anchor: [0, yo, zp] as V3, axis: [0, 1, 0] as V3 }]
+          // (the lever's arbor; the balance's, with its hairspring)
+          : [
+              { kind: 'revolute' as const, name: 'lever', a: 'frame', b: 'lever', anchor: [0, yo, zp] as V3, axis: [0, 1, 0] as V3 },
+              { kind: 'revolute' as const, name: 'balance', a: 'frame', b: 'osc', anchor: [0, yb, zb] as V3, axis: [0, 1, 0] as V3, spring: oscSpring },
+            ]),
       ],
       mech: [{ kind: 'gear', body: 'wheel', at: [0, 0, 0], axis: [0, 1, 0], radius: rw, teeth, width: tw }],
       escapement: esc,

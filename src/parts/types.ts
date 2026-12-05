@@ -162,6 +162,10 @@ export interface EscapementDef {
   /** a pendulum's anchor and escape wheel as real shapes (escape2d.ts): its teeth and pallets touch,
    *  and the locking, the push and the drop come from that */
   geom?: import('../escape2d').EscGeom;
+  /** a balance's Swiss lever (escape2d.ts leverGeometry): the body carrying the pallets and the fork,
+   *  on its own arbor between the escape wheel and the balance, whose impulse pin meets the fork */
+  lever?: string;
+  leverGeom?: import('../escape2d').LeverGeom;
 }
 
 export interface ParamDef {
