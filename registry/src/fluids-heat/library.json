@@ -1,0 +1,1232 @@
+{
+  "format": "bench-library",
+  "formatVersion": 1,
+  "id": "fluids-heat",
+  "name": "Fluids and heat",
+  "version": "1.0.0",
+  "author": "Bench Workshop",
+  "owner": "codeopen0-cpu",
+  "description": "Parts that move, measure and heat liquids: a 12 V water pump, a solenoid valve on a water supply, a float switch, a water level sensor, a YF-S201 flow sensor, a 40 W heater cartridge and a K-type thermocouple with an AD8495 amplifier. Plus two materials: glycerine and Field's metal (melts at 62 C, in hot water).",
+  "category": "Fluids and heat",
+  "needsApp": "0.19.0",
+  "code": "device.js",
+  "materials": {
+    "substances": [
+      {
+        "id": "glycerine",
+        "label": "Glycerine",
+        "group": "water",
+        "solid": 1.42,
+        "liquid": 1.26,
+        "melt": 18,
+        "fusion": 199,
+        "boil": 290,
+        "vapor": 974,
+        "cSolid": 1.6,
+        "cLiquid": 2.43,
+        "k": 0.00285,
+        "visc": 1.41,
+        "viscFall": 0.9,
+        "color": "#f2f4e8",
+        "look": "honey",
+        "emissivity": 0.9,
+        "cohesion": 0.06,
+        "expansion": 0.0005,
+        "note": "thick, clear, sweet; mixes into water. 1400 times thicker than water at 20 C"
+      },
+      {
+        "id": "fields-metal",
+        "label": "Field's metal",
+        "group": "metal",
+        "solid": 7.88,
+        "liquid": 7.7,
+        "melt": 62,
+        "fusion": 25,
+        "boil": 1500,
+        "vapor": 1000,
+        "cSolid": 0.18,
+        "cLiquid": 0.2,
+        "k": 0.19,
+        "visc": 0.003,
+        "color": "#c9ccd2",
+        "look": "metal",
+        "emissivity": 0.1,
+        "cohesion": 0.1,
+        "expansion": 0.0001,
+        "friction": 0.5,
+        "note": "bismuth, indium and tin: melts at 62 C, in hot water. Cast it in a cup"
+      }
+    ]
+  },
+  "parts": [
+    {
+      "id": "pump12",
+      "name": "Water pump, 12 V (submersible)",
+      "description": "A small DC pump that stands in the water: it takes water in through the grille low on its side (opposite the spout) and pushes it out of its spout, about 4 litres a minute at 12 V (66 mL a second), less at less. It runs from about 3 V. Out of the water it runs dry and pumps nothing. Its + and - go to a motor driver or a relay with a 12 V supply.",
+      "swatch": "#2b2d33",
+      "mass": 60,
+      "sound": true,
+      "heatAs": "plastic",
+      "shape": [
+        {
+          "cyl": [
+            1.8,
+            3.6
+          ],
+          "at": [
+            0,
+            1.8,
+            0
+          ],
+          "color": "#2b2d33"
+        },
+        {
+          "cyl": [
+            1.9,
+            0.5
+          ],
+          "at": [
+            0,
+            0.25,
+            0
+          ],
+          "color": "#3a3d44"
+        },
+        {
+          "box": [
+            0.3,
+            0.9,
+            1.6
+          ],
+          "at": [
+            -1.85,
+            0.65,
+            0
+          ],
+          "color": "#1c1d21"
+        },
+        {
+          "box": [
+            2.2,
+            0.6,
+            0.6
+          ],
+          "at": [
+            2.0,
+            3.0,
+            0
+          ],
+          "color": "#2b2d33"
+        },
+        {
+          "cyl": [
+            0.35,
+            0.8
+          ],
+          "at": [
+            3.2,
+            3.0,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            90
+          ],
+          "color": "#3a3d44",
+          "collide": false
+        },
+        {
+          "box": [
+            0.8,
+            0.4,
+            0.8
+          ],
+          "at": [
+            -1.0,
+            3.8,
+            0
+          ],
+          "color": "#1c1d21"
+        },
+        {
+          "port": {
+            "id": "in",
+            "look": [
+              -1,
+              0,
+              0
+            ],
+            "r": 1.0
+          },
+          "at": [
+            -2.1,
+            0.6,
+            0
+          ]
+        },
+        {
+          "port": {
+            "id": "out",
+            "look": [
+              1,
+              0,
+              0
+            ],
+            "r": 0.35
+          },
+          "at": [
+            3.75,
+            3.0,
+            0
+          ]
+        }
+      ],
+      "pins": [
+        {
+          "id": "+",
+          "label": "+ (red, up to 12 V)",
+          "at": [
+            -0.8,
+            4.0,
+            0.25
+          ],
+          "kind": "motor",
+          "vmax": 14
+        },
+        {
+          "id": "-",
+          "label": "- (black)",
+          "at": [
+            -0.8,
+            4.0,
+            -0.25
+          ],
+          "kind": "motor"
+        }
+      ],
+      "device": "pump"
+    },
+    {
+      "id": "valve12",
+      "name": "Solenoid valve, 12 V (on a water supply)",
+      "description": "A normally-closed water valve on a supply pipe (the pipe isn't drawn: the water comes from the mains). Put 12 V across its coil and it opens: water comes out of its spout, as much a second as you set. Take the power away and it snaps shut. Use it as a tap a board can open, with a relay or a MOSFET (and a diode across the coil).",
+      "swatch": "#c9a227",
+      "mass": 120,
+      "sound": true,
+      "heatAs": "plastic",
+      "params": [
+        {
+          "key": "flow",
+          "label": "Flow when open",
+          "kind": "number",
+          "min": 1,
+          "max": 300,
+          "step": 1,
+          "unit": "mL/s"
+        },
+        {
+          "key": "temp",
+          "label": "Water temperature",
+          "kind": "number",
+          "min": 1,
+          "max": 95,
+          "step": 1,
+          "unit": "C"
+        }
+      ],
+      "defaults": {
+        "flow": 40,
+        "temp": 20
+      },
+      "shape": [
+        {
+          "box": [
+            4.0,
+            2.4,
+            2.4
+          ],
+          "at": [
+            0,
+            3.6,
+            0
+          ],
+          "color": "#c9a227"
+        },
+        {
+          "cyl": [
+            1.2,
+            2.2
+          ],
+          "at": [
+            0,
+            5.9,
+            0
+          ],
+          "color": "#1c1d21"
+        },
+        {
+          "cyl": [
+            0.55,
+            2.4
+          ],
+          "at": [
+            -3.0,
+            3.6,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            90
+          ],
+          "color": "#c9a227"
+        },
+        {
+          "cyl": [
+            0.4,
+            2.2
+          ],
+          "at": [
+            0,
+            1.3,
+            0
+          ],
+          "color": "#c9a227"
+        },
+        {
+          "port": {
+            "id": "out",
+            "look": [
+              0,
+              -1,
+              0
+            ],
+            "r": 0.35
+          },
+          "at": [
+            0,
+            0.1,
+            0
+          ]
+        }
+      ],
+      "pins": [
+        {
+          "id": "+",
+          "label": "+ (coil, 12 V)",
+          "at": [
+            -0.5,
+            7.0,
+            0
+          ],
+          "kind": "motor",
+          "vmax": 14
+        },
+        {
+          "id": "-",
+          "label": "- (coil)",
+          "at": [
+            0.5,
+            7.0,
+            0
+          ],
+          "kind": "motor"
+        }
+      ],
+      "device": "valve"
+    },
+    {
+      "id": "float",
+      "name": "Float switch",
+      "description": "A float on a stem: when the liquid lifts it (more than half way), its two wires are joined (a closed switch); when the liquid drops, they part. Wire one to a pin with INPUT_PULLUP and the other to GND: LOW means full. Mount it on the side of a tank at the level that matters.",
+      "swatch": "#e8e8e8",
+      "mass": 12,
+      "heatAs": "plastic",
+      "shape": [
+        {
+          "box": [
+            1.2,
+            1.2,
+            0.4
+          ],
+          "at": [
+            0,
+            3.0,
+            0
+          ],
+          "color": "#2b2d33"
+        },
+        {
+          "cyl": [
+            0.25,
+            2.6
+          ],
+          "at": [
+            0,
+            1.3,
+            0
+          ],
+          "color": "#d8d8d8"
+        },
+        {
+          "cyl": [
+            0.9,
+            1.4
+          ],
+          "at": [
+            0,
+            1.2,
+            0
+          ],
+          "color": "#f2f2f2",
+          "collide": false
+        },
+        {
+          "port": {
+            "id": "f",
+            "look": [
+              0,
+              1,
+              0
+            ],
+            "r": 0.9
+          },
+          "at": [
+            0,
+            1.2,
+            0
+          ]
+        }
+      ],
+      "pins": [
+        {
+          "id": "A",
+          "label": "wire A",
+          "at": [
+            -0.3,
+            3.6,
+            0
+          ],
+          "kind": "motor"
+        },
+        {
+          "id": "B",
+          "label": "wire B",
+          "at": [
+            0.3,
+            3.6,
+            0
+          ],
+          "kind": "motor"
+        }
+      ],
+      "device": "float"
+    },
+    {
+      "id": "level",
+      "name": "Water level sensor (analog strip)",
+      "description": "The common red water sensor: bare traces on a strip. The deeper it stands in water, the more the traces are joined and the higher S goes: about 0 V dry, two thirds of VCC with the strip in water to the top of the traces (4 cm). Only liquids that conduct count: water, salt water, molten metal (not oil). Stand it up in the tank.",
+      "swatch": "#c0262d",
+      "mass": 3,
+      "shape": [
+        {
+          "box": [
+            2.0,
+            6.2,
+            0.16
+          ],
+          "at": [
+            0,
+            3.1,
+            0
+          ],
+          "color": "#c0262d"
+        },
+        {
+          "box": [
+            1.6,
+            4.0,
+            0.02
+          ],
+          "at": [
+            0,
+            2.2,
+            0.09
+          ],
+          "color": "#c8b06a",
+          "collide": false
+        },
+        {
+          "port": {
+            "id": "l0",
+            "look": [
+              0,
+              0,
+              1
+            ],
+            "r": 0.5
+          },
+          "at": [
+            0,
+            0.6,
+            0.3
+          ]
+        },
+        {
+          "port": {
+            "id": "l1",
+            "look": [
+              0,
+              0,
+              1
+            ],
+            "r": 0.5
+          },
+          "at": [
+            0,
+            1.5,
+            0.3
+          ]
+        },
+        {
+          "port": {
+            "id": "l2",
+            "look": [
+              0,
+              0,
+              1
+            ],
+            "r": 0.5
+          },
+          "at": [
+            0,
+            2.4,
+            0.3
+          ]
+        },
+        {
+          "port": {
+            "id": "l3",
+            "look": [
+              0,
+              0,
+              1
+            ],
+            "r": 0.5
+          },
+          "at": [
+            0,
+            3.3,
+            0.3
+          ]
+        },
+        {
+          "port": {
+            "id": "l4",
+            "look": [
+              0,
+              0,
+              1
+            ],
+            "r": 0.5
+          },
+          "at": [
+            0,
+            4.2,
+            0.3
+          ]
+        },
+        {
+          "header": {
+            "n": 3,
+            "dir": "x"
+          },
+          "at": [
+            -0.254,
+            6.2,
+            0
+          ]
+        }
+      ],
+      "pins": [
+        {
+          "id": "S",
+          "label": "S (signal)",
+          "at": [
+            -0.254,
+            6.2,
+            0
+          ],
+          "kind": "out"
+        },
+        {
+          "id": "VCC",
+          "label": "+ (3.3-5 V)",
+          "at": [
+            0,
+            6.2,
+            0
+          ],
+          "kind": "vin",
+          "vmin": 3,
+          "vmax": 5.5
+        },
+        {
+          "id": "GND",
+          "label": "- (GND)",
+          "at": [
+            0.254,
+            6.2,
+            0
+          ],
+          "kind": "gnd"
+        }
+      ],
+      "device": "level"
+    },
+    {
+      "id": "flow",
+      "name": "Flow sensor YF-S201 (with funnel)",
+      "description": "A hall-effect flow sensor: a little turbine in a tube sends a pulse on its yellow wire for every 2.2 mL through it (450 pulses a litre: 7.5 Hz per litre a minute). Here it has a funnel on top and stands on legs: pour into the funnel, it runs down the tube and out of the bottom. Count the pulses with an interrupt.",
+      "swatch": "#2b2d33",
+      "mass": 45,
+      "heatAs": "plastic",
+      "shape": [
+        {
+          "box": [
+            3.2,
+            0.3,
+            0.3
+          ],
+          "at": [
+            0,
+            6.75,
+            -1.45
+          ],
+          "color": "#3a3d44"
+        },
+        {
+          "box": [
+            3.2,
+            0.3,
+            0.3
+          ],
+          "at": [
+            0,
+            6.75,
+            1.45
+          ],
+          "color": "#3a3d44"
+        },
+        {
+          "box": [
+            0.3,
+            0.3,
+            3.2
+          ],
+          "at": [
+            -1.45,
+            6.75,
+            0
+          ],
+          "color": "#3a3d44"
+        },
+        {
+          "box": [
+            0.3,
+            0.3,
+            3.2
+          ],
+          "at": [
+            1.45,
+            6.75,
+            0
+          ],
+          "color": "#3a3d44"
+        },
+        {
+          "box": [
+            2.4,
+            0.3,
+            0.3
+          ],
+          "at": [
+            0,
+            6.4,
+            -1.05
+          ],
+          "rot": [
+            -35,
+            0,
+            0
+          ],
+          "color": "#3a3d44"
+        },
+        {
+          "box": [
+            2.4,
+            0.3,
+            0.3
+          ],
+          "at": [
+            0,
+            6.4,
+            1.05
+          ],
+          "rot": [
+            35,
+            0,
+            0
+          ],
+          "color": "#3a3d44"
+        },
+        {
+          "box": [
+            0.3,
+            0.3,
+            2.4
+          ],
+          "at": [
+            -1.05,
+            6.4,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            35
+          ],
+          "color": "#3a3d44"
+        },
+        {
+          "box": [
+            0.3,
+            0.3,
+            2.4
+          ],
+          "at": [
+            1.05,
+            6.4,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            -35
+          ],
+          "color": "#3a3d44"
+        },
+        {
+          "box": [
+            2.2,
+            3.2,
+            0.3
+          ],
+          "at": [
+            0,
+            4.2,
+            -0.95
+          ],
+          "color": "#2b2d33"
+        },
+        {
+          "box": [
+            2.2,
+            3.2,
+            0.3
+          ],
+          "at": [
+            0,
+            4.2,
+            0.95
+          ],
+          "color": "#2b2d33"
+        },
+        {
+          "box": [
+            0.3,
+            3.2,
+            1.6
+          ],
+          "at": [
+            -0.95,
+            4.2,
+            0
+          ],
+          "color": "#2b2d33"
+        },
+        {
+          "box": [
+            0.3,
+            3.2,
+            1.6
+          ],
+          "at": [
+            0.95,
+            4.2,
+            0
+          ],
+          "color": "#2b2d33"
+        },
+        {
+          "box": [
+            0.4,
+            2.6,
+            0.4
+          ],
+          "at": [
+            -0.95,
+            1.3,
+            -0.95
+          ],
+          "color": "#55595f"
+        },
+        {
+          "box": [
+            0.4,
+            2.6,
+            0.4
+          ],
+          "at": [
+            0.95,
+            1.3,
+            0.95
+          ],
+          "color": "#55595f"
+        },
+        {
+          "box": [
+            0.4,
+            2.6,
+            0.4
+          ],
+          "at": [
+            -0.95,
+            1.3,
+            0.95
+          ],
+          "color": "#55595f"
+        },
+        {
+          "box": [
+            0.4,
+            2.6,
+            0.4
+          ],
+          "at": [
+            0.95,
+            1.3,
+            -0.95
+          ],
+          "color": "#55595f"
+        },
+        {
+          "box": [
+            0.8,
+            0.6,
+            0.6
+          ],
+          "at": [
+            1.5,
+            4.6,
+            0
+          ],
+          "color": "#1c1d21"
+        },
+        {
+          "port": {
+            "id": "p",
+            "look": [
+              0,
+              -1,
+              0
+            ],
+            "r": 0.6
+          },
+          "at": [
+            0,
+            4.2,
+            0
+          ]
+        }
+      ],
+      "pins": [
+        {
+          "id": "VCC",
+          "label": "red (5 V)",
+          "at": [
+            1.85,
+            4.6,
+            0.2
+          ],
+          "kind": "vin",
+          "vmin": 4.5,
+          "vmax": 18
+        },
+        {
+          "id": "OUT",
+          "label": "yellow (pulses)",
+          "at": [
+            1.85,
+            4.6,
+            0
+          ],
+          "kind": "out"
+        },
+        {
+          "id": "GND",
+          "label": "black (GND)",
+          "at": [
+            1.85,
+            4.6,
+            -0.2
+          ],
+          "kind": "gnd"
+        }
+      ],
+      "device": "flow"
+    },
+    {
+      "id": "heater40",
+      "name": "Heater cartridge, 12 V 40 W",
+      "description": "A steel heater cartridge, 6 mm across (a 3D printer's hot end has one). 3.6 ohms: 40 W at 12 V, a quarter of that at 6 V. Put it where the heat should go (in water, against a block) and switch it with a MOSFET or a relay. It heats whatever it touches, and itself: in air it glows and burns out, so control it with a thermometer.",
+      "swatch": "#9aa0a8",
+      "mass": 8,
+      "heatAs": "steel",
+      "shape": [
+        {
+          "cyl": [
+            0.3,
+            3.0
+          ],
+          "at": [
+            0,
+            0.3,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            90
+          ],
+          "color": "#9aa0a8"
+        },
+        {
+          "cyl": [
+            0.08,
+            1.6
+          ],
+          "at": [
+            -2.3,
+            0.3,
+            0.12
+          ],
+          "rot": [
+            0,
+            0,
+            90
+          ],
+          "color": "#d23b3b",
+          "collide": false
+        },
+        {
+          "cyl": [
+            0.08,
+            1.6
+          ],
+          "at": [
+            -2.3,
+            0.3,
+            -0.12
+          ],
+          "rot": [
+            0,
+            0,
+            90
+          ],
+          "color": "#d23b3b",
+          "collide": false
+        }
+      ],
+      "pins": [
+        {
+          "id": "+",
+          "label": "lead (12 V)",
+          "at": [
+            -3.1,
+            0.3,
+            0.12
+          ],
+          "kind": "motor",
+          "vmax": 24
+        },
+        {
+          "id": "-",
+          "label": "lead",
+          "at": [
+            -3.1,
+            0.3,
+            -0.12
+          ],
+          "kind": "motor"
+        }
+      ],
+      "device": "heater"
+    },
+    {
+      "id": "thermo",
+      "name": "Thermocouple, K-type, with AD8495 amplifier",
+      "description": "A steel thermocouple probe on a small amplifier board: OUT = 1.25 V + 5 mV per degree C (20 C: 1.35 V; 100 C: 1.75 V). With a 5 V supply it reads up to about 700 C; on 3.3 V up to about 380 C. On an Arduino: C = (analogRead(A0) * 5.0 / 1023 - 1.25) / 0.005. The tip measures what it is in (water, molten metal), or what it touches.",
+      "swatch": "#1b4fa0",
+      "mass": 10,
+      "heatAs": "steel",
+      "shape": [
+        {
+          "box": [
+            2.0,
+            0.16,
+            2.6
+          ],
+          "at": [
+            0,
+            0.08,
+            0
+          ],
+          "color": "#1b4fa0"
+        },
+        {
+          "box": [
+            0.8,
+            0.5,
+            0.6
+          ],
+          "at": [
+            0.4,
+            0.41,
+            0
+          ],
+          "color": "#1c1d21"
+        },
+        {
+          "cyl": [
+            0.15,
+            12.0
+          ],
+          "at": [
+            7.0,
+            0.3,
+            0
+          ],
+          "rot": [
+            0,
+            0,
+            90
+          ],
+          "color": "#b9bec7"
+        },
+        {
+          "port": {
+            "id": "tip",
+            "look": [
+              1,
+              0,
+              0
+            ],
+            "r": 0.5
+          },
+          "at": [
+            12.8,
+            0.3,
+            0
+          ]
+        },
+        {
+          "header": {
+            "n": 3,
+            "dir": "z"
+          },
+          "at": [
+            -0.8,
+            0.16,
+            -0.254
+          ]
+        }
+      ],
+      "pins": [
+        {
+          "id": "VIN",
+          "label": "VIN (3-18 V)",
+          "at": [
+            -0.8,
+            0.16,
+            -0.254
+          ],
+          "kind": "vin",
+          "vmin": 2.7,
+          "vmax": 18
+        },
+        {
+          "id": "GND",
+          "label": "GND",
+          "at": [
+            -0.8,
+            0.16,
+            0
+          ],
+          "kind": "gnd"
+        },
+        {
+          "id": "OUT",
+          "label": "OUT (1.25 V + 5 mV/C)",
+          "at": [
+            -0.8,
+            0.16,
+            0.254
+          ],
+          "kind": "out"
+        }
+      ],
+      "device": "thermo"
+    },
+    {
+      "id": "mosfet",
+      "name": "MOSFET switch module (D4184, 15 A)",
+      "description": "A logic-level MOSFET on a little board: it switches a heavy load (a heater, a pump, a valve) from a board's pin. 3.3 V or 5 V on TRIG turns it on. Wire the supply to VIN+ and VIN-, the load to OUT+ and OUT-, TRIG to a pin and GND to the board's GND. Unwired, TRIG is pulled LOW: off. It can also be dimmed with analogWrite (PWM).",
+      "swatch": "#2f6fd1",
+      "mass": 4,
+      "heatAs": "electronics",
+      "shape": [
+        {
+          "box": [
+            3.4,
+            0.16,
+            1.7
+          ],
+          "at": [
+            0,
+            0.08,
+            0
+          ],
+          "color": "#2f6fd1"
+        },
+        {
+          "box": [
+            0.65,
+            0.25,
+            0.6
+          ],
+          "at": [
+            0,
+            0.29,
+            0
+          ],
+          "color": "#1c1d21"
+        },
+        {
+          "box": [
+            0.7,
+            0.8,
+            1.6
+          ],
+          "at": [
+            -1.3,
+            0.56,
+            0
+          ],
+          "color": "#3a7d44"
+        },
+        {
+          "box": [
+            0.7,
+            0.8,
+            1.6
+          ],
+          "at": [
+            1.3,
+            0.56,
+            0
+          ],
+          "color": "#3a7d44"
+        }
+      ],
+      "pins": [
+        {
+          "id": "VIN+",
+          "label": "VIN+ (supply +, up to 36 V)",
+          "at": [
+            -1.3,
+            0.95,
+            0.4
+          ],
+          "kind": "motor",
+          "vmax": 36
+        },
+        {
+          "id": "VIN-",
+          "label": "VIN- (supply -)",
+          "at": [
+            -1.3,
+            0.95,
+            -0.4
+          ],
+          "kind": "motor"
+        },
+        {
+          "id": "OUT+",
+          "label": "OUT+ (load +)",
+          "at": [
+            1.3,
+            0.95,
+            0.4
+          ],
+          "kind": "motor"
+        },
+        {
+          "id": "OUT-",
+          "label": "OUT- (load -)",
+          "at": [
+            1.3,
+            0.95,
+            -0.4
+          ],
+          "kind": "motor"
+        },
+        {
+          "id": "TRIG",
+          "label": "TRIG (3.3-5 V = on)",
+          "at": [
+            0.5,
+            0.16,
+            0.7
+          ],
+          "kind": "in",
+          "pulled": "down"
+        },
+        {
+          "id": "GND",
+          "label": "GND (board's GND)",
+          "at": [
+            -0.5,
+            0.16,
+            0.7
+          ],
+          "kind": "gnd"
+        }
+      ],
+      "device": "mosfet"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Thermostat: hold water at 60 C",
+      "description": "A board reads a thermocouple in a cup of water and switches a 40 W heater cartridge through a MOSFET module to hold it at 60 C. The bench runs heat 30x faster (Water menu: Heat flows), so it warms in about a minute.",
+      "file": "examples/thermostat.bench"
+    },
+    {
+      "name": "Fill to the float",
+      "description": "A board opens a water valve until the float switch in the tank lifts, then shuts it; a flow sensor under the valve counts what went in.",
+      "file": "examples/fill.bench"
+    }
+  ]
+}

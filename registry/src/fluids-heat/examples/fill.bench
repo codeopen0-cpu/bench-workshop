@@ -1,0 +1,305 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Fill to the float",
+ "parts": [
+  {
+   "uid": "nano",
+   "type": "arduino-nano",
+   "name": "Board",
+   "params": {
+    "usb": true
+   },
+   "parent": null,
+   "pos": [
+    -14,
+    0,
+    6
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "psu",
+   "type": "bench-supply",
+   "name": "Supply (12 V)",
+   "params": {
+    "volts": 12,
+    "amps": 2
+   },
+   "parent": null,
+   "pos": [
+    -14,
+    0,
+    -10
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "fet",
+   "type": "fluids-heat/mosfet",
+   "name": "Valve switch",
+   "params": {},
+   "parent": null,
+   "pos": [
+    -6,
+    0,
+    -4
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "tank",
+   "type": "cup",
+   "name": "Tank",
+   "params": {
+    "dia": 9,
+    "h": 8,
+    "t": 0.3,
+    "material": "plastic",
+    "color": "#9fc7e8"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "float",
+   "type": "fluids-heat/float",
+   "name": "Float switch",
+   "params": {},
+   "parent": null,
+   "pos": [
+    2.5,
+    3.0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "flow",
+   "type": "fluids-heat/flow",
+   "name": "Flow sensor",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    11,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "valve",
+   "type": "fluids-heat/valve12",
+   "name": "Water valve",
+   "params": {
+    "flow": 30,
+    "temp": 20
+   },
+   "parent": null,
+   "pos": [
+    0,
+    18.2,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "pinned": true
+  }
+ ],
+ "wires": [
+  {
+   "id": "w1",
+   "a": {
+    "uid": "psu",
+    "pin": "+"
+   },
+   "b": {
+    "uid": "fet",
+    "pin": "VIN+"
+   },
+   "color": "#e04848"
+  },
+  {
+   "id": "w2",
+   "a": {
+    "uid": "psu",
+    "pin": "-"
+   },
+   "b": {
+    "uid": "fet",
+    "pin": "VIN-"
+   },
+   "color": "#2b2d33"
+  },
+  {
+   "id": "w3",
+   "a": {
+    "uid": "fet",
+    "pin": "OUT+"
+   },
+   "b": {
+    "uid": "valve",
+    "pin": "+"
+   },
+   "color": "#e04848",
+   "length": 40
+  },
+  {
+   "id": "w4",
+   "a": {
+    "uid": "fet",
+    "pin": "OUT-"
+   },
+   "b": {
+    "uid": "valve",
+    "pin": "-"
+   },
+   "color": "#2b2d33",
+   "length": 40
+  },
+  {
+   "id": "w5",
+   "a": {
+    "uid": "nano",
+    "pin": "D4"
+   },
+   "b": {
+    "uid": "fet",
+    "pin": "TRIG"
+   },
+   "color": "#e8c547"
+  },
+  {
+   "id": "w6",
+   "a": {
+    "uid": "nano",
+    "pin": "GND"
+   },
+   "b": {
+    "uid": "fet",
+    "pin": "GND"
+   },
+   "color": "#2b2d33"
+  },
+  {
+   "id": "w7",
+   "a": {
+    "uid": "nano",
+    "pin": "D5"
+   },
+   "b": {
+    "uid": "float",
+    "pin": "A"
+   },
+   "color": "#4a90e2",
+   "length": 30
+  },
+  {
+   "id": "w8",
+   "a": {
+    "uid": "nano",
+    "pin": "GND2"
+   },
+   "b": {
+    "uid": "float",
+    "pin": "B"
+   },
+   "color": "#2b2d33",
+   "length": 30
+  },
+  {
+   "id": "w9",
+   "a": {
+    "uid": "nano",
+    "pin": "5V"
+   },
+   "b": {
+    "uid": "flow",
+    "pin": "VCC"
+   },
+   "color": "#e04848",
+   "length": 30
+  },
+  {
+   "id": "w10",
+   "a": {
+    "uid": "nano",
+    "pin": "GND"
+   },
+   "b": {
+    "uid": "flow",
+    "pin": "GND"
+   },
+   "color": "#2b2d33",
+   "length": 30
+  },
+  {
+   "id": "w11",
+   "a": {
+    "uid": "nano",
+    "pin": "D2"
+   },
+   "b": {
+    "uid": "flow",
+    "pin": "OUT"
+   },
+   "color": "#e8c547",
+   "length": 30
+  }
+ ],
+ "programs": {
+  "nano": {
+   "lang": "arduino",
+   "source": "// Fill to the float: open a water valve until the float switch in the tank lifts, then shut it.\n// A YF-S201 flow sensor under the valve counts the water on its way in (450 pulses a litre).\n\nconst int VALVE = 4;     // D4 -> the MOSFET module's TRIG (the valve's 12 V coil)\nconst int FLOAT_SW = 5;  // D5: float switch to GND, LOW = full\nconst int FLOW = 2;      // D2: the flow sensor's pulses (an interrupt pin)\n\nvolatile unsigned long pulses = 0;\nvoid countPulse() { pulses++; }\n\nbool filling = false;\nunsigned long lastPrint = 0, lastPulses = 0;\n\nvoid setup() {\n  Serial.begin(9600);\n  pinMode(VALVE, OUTPUT);\n  pinMode(FLOAT_SW, INPUT_PULLUP);\n  pinMode(FLOW, INPUT);\n  attachInterrupt(digitalPinToInterrupt(FLOW), countPulse, RISING);\n  if (digitalRead(FLOAT_SW) == LOW) {\n    Serial.println(\"the tank is full already\");\n  } else {\n    filling = true;\n    digitalWrite(VALVE, HIGH);\n    Serial.println(\"filling: valve open\");\n  }\n}\n\nvoid loop() {\n  if (filling && digitalRead(FLOAT_SW) == LOW) {\n    filling = false;\n    digitalWrite(VALVE, LOW);\n    Serial.print(\"full: valve shut after \");\n    Serial.print(pulses / 0.45, 0);\n    Serial.println(\" mL\");\n  }\n  if (millis() - lastPrint >= 1000) {\n    unsigned long p = pulses;\n    float mLs = (p - lastPulses) / 0.45;  // pulses in the last second -> mL/s\n    lastPulses = p;\n    lastPrint = millis();\n    Serial.print(filling ? \"filling: \" : \"shut: \");\n    Serial.print(mLs, 0);\n    Serial.print(\" mL/s, \");\n    Serial.print(p / 0.45, 0);\n    Serial.println(\" mL in so far\");\n  }\n}\n"
+  }
+ },
+ "boards": [],
+ "libraries": [
+  {
+   "id": "fluids-heat",
+   "name": "Fluids and heat",
+   "version": "1.0.0"
+  }
+ ]
+}

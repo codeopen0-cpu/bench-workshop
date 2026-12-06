@@ -330,6 +330,59 @@ and keeps trying, as a servo does.
 a colour number per pixel (`s.set(x, y, 0xff8800)`), and `s.pixels(x, y, w, h, colours)` sets a block
 at once. It shows 30 pictures a second at most.
 
+### Liquids and heat (app 0.19.0 and newer)
+
+These need `"needsApp": "0.19.0"`. The app does the liquid itself (drops that flow, warm, boil and
+freeze); a part works on it through **ports**: points in its shape where stuff comes out or goes in,
+and where what is there is measured (`src/fluids-heat` has a pump, a valve, a float switch, level and
+flow sensors, a heater and a thermocouple).
+
+A port goes in the shape like a camera: `{ "port": { "id": "out", "look": [0, -1, 0], "r": 0.4 }, "at": [0, 0.1, 0] }`.
+`look` is the way stuff comes out (and the way flow is measured); `r` is the opening (cm). Put it
+where liquid can reach: inside a solid piece of the part it never gets any. Then `part.port('out')`:
+
+```js
+const p = part.port('out');
+p.level;   // 0..1: how full the ball of radius r round it is
+p.temp;    // C of the liquid there (null: nothing there)
+p.what;    // what most of it is ('Water', 'Cooking oil'...; '' when nothing)
+p.flow;    // mL a second through it along `look`
+p.emit(40, 'water', 20);         // pour 40 mL/s of water at 20 C out of it (any material id; 4th: true = a powder)
+p.drain(30);                     // take up to 30 mL/s of what is round it (gone)
+part.port('in').pump('out', 66) // take what is round 'in' and push it out of 'out' (dry: nothing comes)
+p.stop();
+```
+
+Rates are capped at 2000 mL a second. A command stays on until another replaces it, so call them
+when something changes, not every step.
+
+**Heat:** `part.heat(watts)` (up to 5000) puts that much heat into the part: it warms up, and warms
+what it touches and the liquid round it. `part.temperature().C` is how hot the part is now. Which
+material a part counts as for heat (how much it holds, how well it passes it on) is
+`"heatAs": "steel"` on the part (`plastic`, `wood`, `aluminium`, `steel`, `foam`, `cardboard`,
+`acrylic`, `graphite`, `ceramic`, `glass` or `electronics`); the default is plastic, or electronics
+for a part with pins.
+
+**New materials:** a library can add liquids, metals and powders to the app's list (the Water part
+and the pouring hand), up to 32, in `library.json`:
+
+```json
+"materials": {
+  "substances": [
+    { "id": "fields-metal", "label": "Field's metal", "group": "metal", "solid": 7.88, "liquid": 7.7,
+      "melt": 62, "fusion": 25, "boil": 1500, "vapor": 1000, "cSolid": 0.18, "cLiquid": 0.2, "k": 0.19,
+      "visc": 0.003, "color": "#c9ccd2", "look": "metal", "note": "melts at 62 C, in hot water" }
+  ],
+  "mixtures": [ { "id": "tin-silver", "label": "Tin-silver solder", "group": "metal", "of": { "tin": [0.94, 0.99], "silver": [0.01, 0.06] }, "melt": 221, "color": "#c9ccd2" } ]
+}
+```
+
+Densities are g/cm3, temperatures C, `fusion` and `vapor` J/g, `cSolid`/`cLiquid` J/(g K), `k`
+W/(cm K), `visc` Pa s. Liquids of one `group` mix (water and honey); different groups stay apart
+and float on each other by density (oil on water). A mixture is what drops become when what they
+are made of falls in those ranges (bronze from copper and tin). The checker blocks values out of
+physical range and ids that clash with the app's own.
+
 ## 4. The Arduino library: sketch/*.js
 
 People will program your part with the library they'd use on real hardware, so give them the same
@@ -448,7 +501,8 @@ checker checks before installing: at most 8 moving pieces a part, 300 kg*cm, 200
 (500 cm/s sliding, 100 cm of travel); tones only, volume-capped, muted by the Sound button and
 silent while paused; 32 controls with plain-text labels; 4 distance beams of up to 10 m; messages
 of up to 4096 bytes, 64 a step; 8 touch surfaces and 4 light sensors a part; colour screens of up to
-320 x 320. Whoever installs a library is told which of its parts move, make sounds, or hear the
-bench (no part hears a real microphone: only the sounds parts on the bench play).
+320 x 320; 8 fluid ports a part, 2000 mL a second through each, 5000 W of heat a part, and 32 new
+materials a library. Whoever installs a library is told which of its parts move, make sounds, hear the
+bench, have fluid ports or heat, and which materials it adds (no part hears a real microphone: only the sounds parts on the bench play).
 
 The full reference for every field is in [README.md](README.md).

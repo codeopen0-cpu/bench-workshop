@@ -25,6 +25,7 @@ import { cameraHook } from './lib/runtime';
 import { benchAudio } from './lib/sound';
 import { addPinMarkers, pinDef, pinWorld, removePinMarkers, WIRE_COLORS, WireLayer } from './wiring';
 import { CATEGORIES, PART_BY_ID, PARTS } from './parts/catalog';
+import { materialChoices } from './parts/heat';
 import type { PartType, Q4, V3 } from './parts/types';
 import { newProject, newUid, parentFirst, subtree, uniqueName, validate, wireLengthFor, type Band, type PartInst, type PinRef, type Project } from './project';
 import { Sim, STEP } from './sim';
@@ -1381,7 +1382,8 @@ export class App {
       const waterParts = all.filter((v) => v.build.water);
       const views = all.filter((v) => !v.build.water);
       const bonds = findBonds(views); // (where each glued part sits: before the bodies move to the run scene)
-      this.sim = new Sim(this.R, views, this.stage.runRoot, (m, l) => this.log(m, l), this.project.belts ?? [], this.project.bands ?? [], { size: this.water.size, cap: this.water.cap, blocks: waterParts });
+      this.sim = new Sim(this.R, views, this.stage.runRoot, (m, l) => this.log(m, l), this.project.belts ?? [], this.project.bands ?? [], { size: this.water.size, cap: this.water.cap, blocks: waterParts, heatSpeed: this.project.heatTime ?? 1 });
+      this.sim.fluid.heatView = this.water.heatView;
       this.sim.glue = this.glueCheck = new GlueCheck(this.sim, bonds, this.project.glue ?? DEFAULT_GLUE, (m, l) => this.log(m, l));
       this.glueCheck.watching = () => this.loads.open;
       if ((this.project.gravity ?? 1) !== 1) this.sim.setGravity(this.project.gravity ?? 1);
@@ -1685,16 +1687,25 @@ export class App {
   /** the water settings (remembered): pouring from the hand on or off, how fast, the drops' size and
    *  how many there can be */
   water = (() => {
-    const d = { pour: false, rate: 60, size: 0.6, cap: 4000 };
+    const d = { pour: false, rate: 60, size: 0.6, cap: 4000, material: 'water', temp: 20, form: 'auto' as 'auto' | 'powder', heatView: false };
     try { Object.assign(d, JSON.parse(localStorage.getItem('bench.water') ?? '{}'), { pour: false }); } catch { /* (defaults) */ }
     return d;
   })();
   private pourActive = false;
   private showWater: (() => void) | null = null;
   private saveWater() {
-    const { rate, size, cap } = this.water;
-    localStorage.setItem('bench.water', JSON.stringify({ rate, size, cap }));
+    const { rate, size, cap, material, temp, form, heatView } = this.water;
+    localStorage.setItem('bench.water', JSON.stringify({ rate, size, cap, material, temp, form, heatView }));
+    if (this.sim) {
+      this.sim.heat.speed = this.project.heatTime ?? 1;
+      this.sim.fluid.heatView = heatView;
+      this.sim.fluid.pourAs(this.pourWhat());
+    }
     this.showWater?.();
+  }
+  /** what the pouring hand pours: a material, how hot, and (a solid) as a powder or as it comes */
+  private pourWhat() {
+    return { material: this.water.material, temp: this.water.temp, form: this.water.form };
   }
   setPour(on: boolean) {
     this.water.pour = on;
@@ -1739,7 +1750,7 @@ export class App {
         this.hand.setPose('pour');
         this.hand.place(src, this.stage.camera);
         this.stage.renderer.domElement.style.cursor = 'crosshair';
-        if (this.pourActive) this.sim.fluid.pour(src, this.water.rate);
+        if (this.pourActive) this.sim.fluid.pour(src, this.water.rate, this.pourWhat());
       } else this.hand.hide();
       return;
     }
@@ -1775,7 +1786,7 @@ export class App {
           const src = this.pourSource(ev);
           if (src) {
             this.pourActive = true;
-            this.sim.fluid.pour(src, this.water.rate);
+            this.sim.fluid.pour(src, this.water.rate, this.pourWhat());
             this.stage.orbit.enabled = false;
             this.hand.setPose('pour');
             this.hand.place(src, this.stage.camera);
@@ -1801,8 +1812,14 @@ export class App {
         }
         if (hit) {
           let o: THREE.Object3D | null = hit.object;
-          while (o && !o.userData.isBody) o = o.parent;
-          if (o && this.sim.grabStart(o, hit.point)) {
+          while (o && !o.userData.isBody && !o.userData.clump) o = o.parent;
+          // (a solid piece the liquid froze into, or a part's body: held the same way after this)
+          const piece = o?.userData.clump as { rb: RAPIER_NS.RigidBody; name: string } | undefined;
+          if (piece ? this.sim.grabPiece(piece.rb, hit.point, piece.name) : o && this.sim.grabStart(o, hit.point)) {
+            if (piece) {
+              const t = this.sim.fluid.clumps.tempOfBody(piece.rb);
+              if (t > 60) this.log(`hand: ${piece.name} is at ${Math.round(t)} C. In real life use tongs and gloves.`, 'warn');
+            }
             this.stage.orbit.enabled = false;
             const n = new THREE.Vector3();
             this.stage.camera.getWorldDirection(n);
@@ -2263,16 +2280,35 @@ export class App {
       sizeSelW.append(el('option', { value: String(v), textContent: label }));
     const capSel = el('select', { className: 'tb-select' }) as HTMLSelectElement;
     for (const v of [1000, 2000, 4000, 8000, 16000]) capSel.append(el('option', { value: String(v), textContent: `${v} drops` }));
-    const waterNote = el('div', { className: 'tb-note' });
+    const matSel = el('select', { className: 'tb-select' }) as HTMLSelectElement;
+    const fillMats = () => {
+      matSel.replaceChildren(...materialChoices.map((m) => el('option', { value: m.value, textContent: m.label.split(':')[0], title: m.label })));
+      matSel.value = this.water.material;
+    };
+    fillMats();
+    const tempIn = el('input', { type: 'number', min: '-60', max: '2500', step: '10', className: 'tb-select', style: 'width:6em' }) as HTMLInputElement;
+    const formSel = el('select', { className: 'tb-select' }) as HTMLSelectElement;
+    for (const [v, label] of [['auto', 'as it is at that temperature'], ['powder', 'as a powder (a solid, ground)']]) formSel.append(el('option', { value: v, textContent: label }));
+    const heatSel = el('select', { className: 'tb-select' }) as HTMLSelectElement;
+    for (const v of [1, 10, 30, 100]) heatSel.append(el('option', { value: String(v), textContent: v === 1 ? 'real time' : `${v}x faster` }));
+    const heatViewBox = el('input', { type: 'checkbox' }) as HTMLInputElement;
+    const heatNote = el('div', { className: 'tb-note', style: 'white-space:pre-line' });
+    const waterNote = el('div', { className: 'tb-note', style: 'white-space:pre-line' });
     const clearBtn = el('button', { textContent: 'Take all the water away', onclick: () => { this.sim?.fluid.clear(); this.showWater?.(); } }) as HTMLButtonElement;
     const waterPop = el('div', { className: 'tb-pop', hidden: true },
       el('label', { className: 'tb-row' }, pourBox, el('span', { textContent: 'Pour from the hand (P)' })),
       el('label', { className: 'tb-row' }, el('span', { textContent: 'It pours' }), rateSel),
+      el('label', { className: 'tb-row' }, el('span', { textContent: 'What' }), matSel),
+      el('label', { className: 'tb-row' }, el('span', { textContent: 'At (C)' }), tempIn),
+      el('label', { className: 'tb-row' }, el('span', { textContent: 'Comes out' }), formSel),
+      el('label', { className: 'tb-row' }, el('span', { textContent: 'Heat flows' }), heatSel),
+      el('label', { className: 'tb-row' }, heatViewBox, el('span', { textContent: 'Heat view: colour by temperature' })),
       el('label', { className: 'tb-row' }, el('span', { textContent: 'Drop size' }), sizeSelW),
       el('label', { className: 'tb-row' }, el('span', { textContent: 'At most' }), capSel),
       el('div', { className: 'tb-row' }, clearBtn),
       waterNote,
-      el('div', { className: 'tb-note', textContent: 'Water is drops that keep their spacing, flow and fall; parts push it and it pushes back (its weight in a cup, a jet\'s shove). Put water in before the run with the Water part (Structure). Smaller drops look finer but cost more: drop size and the most drops count from the next Run.' }));
+      heatNote,
+      el('div', { className: 'tb-note', textContent: 'Anything poured is drops: water, oil, honey, molten metal, sand. Hot things melt, boil and mix: copper and zinc melted together are brass; sand with soda ash and lime melts into glass. Poured into a mould, it freezes into a solid piece you can pick up. A furnace takes minutes to melt metal: set Heat flows faster to wait less. Water is drops that keep their spacing, flow and fall; parts push it and it pushes back (its weight in a cup, a jet\'s shove). Put water in before the run with the Water part (Structure). Smaller drops look finer but cost more: drop size and the most drops count from the next Run.' }));
     this.showWater = () => {
       const f = this.sim?.fluid;
       waterBtn.textContent = this.water.pour ? 'Water: pouring hand' : f && f.n ? `Water: ${Math.round(f.volume)} mL` : 'Water';
@@ -2281,12 +2317,31 @@ export class App {
       rateSel.value = String(this.water.rate);
       sizeSelW.value = String(this.water.size);
       capSel.value = String(this.water.cap);
-      const live = f ? `Now: ${f.n} drops, ${Math.round(f.volume)} mL (drops ${f.size} cm, at most ${f.cap})` : 'Not running.';
+      if (matSel.options.length !== materialChoices.length) fillMats();
+      if (document.activeElement !== matSel) matSel.value = this.water.material;
+      if (document.activeElement !== tempIn) tempIn.value = String(this.water.temp);
+      formSel.value = this.water.form;
+      heatSel.value = String(this.project.heatTime ?? 1);
+      heatViewBox.checked = this.water.heatView;
+      let live = 'Not running.';
+      if (f) {
+        live = `Now: ${f.n} drops, ${Math.round(f.volume)} mL of liquid (drops ${f.size} cm, at most ${f.cap})`;
+        for (const r of f.summary().slice(0, 6)) live += `\n${r.label}, ${r.as}: ${r.grams < 10 ? r.grams.toFixed(1) : Math.round(r.grams)} g, ${Math.round(r.tMin)}${Math.round(r.tMax) !== Math.round(r.tMin) ? `..${Math.round(r.tMax)}` : ''} C`;
+        for (const c of f.clumps.describe().slice(0, 4)) live += `\nsolid ${c}`;
+      }
       if (waterNote.textContent !== live) waterNote.textContent = live;
+      const hot = this.sim ? this.sim.heat.readings().filter((r) => Math.abs(r.T - 20) >= 1).sort((a, b) => b.T - a.T).slice(0, 5) : [];
+      const ht = hot.map((r) => `${r.name}: ${Math.round(r.T)} C${r.power !== null ? ` (heater ${Math.round(r.power)} W)` : ''}`).join('\n');
+      if (heatNote.textContent !== ht) heatNote.textContent = ht;
       clearBtn.disabled = !f || !f.n;
     };
     pourBox.onchange = () => this.setPour(pourBox.checked);
     rateSel.onchange = () => { this.water.rate = Number(rateSel.value); this.saveWater(); };
+    matSel.onchange = () => { this.water.material = matSel.value; this.saveWater(); };
+    tempIn.onchange = () => { const t = Number(tempIn.value); if (isFinite(t)) this.water.temp = Math.max(-60, Math.min(2500, t)); this.saveWater(); };
+    formSel.onchange = () => { this.water.form = formSel.value === 'powder' ? 'powder' : 'auto'; this.saveWater(); };
+    heatSel.onchange = () => { this.snapshot(); const x = Number(heatSel.value); this.project.heatTime = x > 1 ? x : undefined; this.changed(false); this.saveWater(); this.log(`heat: flows ${x === 1 ? 'in real time' : `${x}x faster than real`} on this bench (saved with it; the physics doesn't change: only how fast things warm and cool)`); };
+    heatViewBox.onchange = () => { this.water.heatView = heatViewBox.checked; this.saveWater(); };
     sizeSelW.onchange = () => { this.water.size = Number(sizeSelW.value); this.saveWater(); if (this.sim) this.log('water: the new drop size counts from the next Run'); };
     capSel.onchange = () => { this.water.cap = Number(capSel.value); this.saveWater(); if (this.sim) this.log('water: the most drops counts from the next Run'); };
     waterBtn.onclick = (e) => {

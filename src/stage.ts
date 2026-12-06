@@ -165,7 +165,13 @@ export class Stage {
   pick(ev: { clientX: number; clientY: number }, roots: THREE.Object3D[], includeGround = true) {
     this.setRay(ev);
     const targets = includeGround ? [...roots, this.ground] : roots;
-    const hits = this.raycaster.intersectObjects(targets, true).filter((h) => (h.object as THREE.Mesh).isMesh && h.object.visible);
+    // (only what is shown: a mesh inside a hidden group, such as a Water part's block once its
+    // contents are drops, would otherwise catch clicks meant for what is behind it)
+    const shown = (o: THREE.Object3D) => {
+      for (let a: THREE.Object3D | null = o; a; a = a.parent) if (!a.visible) return false;
+      return true;
+    };
+    const hits = this.raycaster.intersectObjects(targets, true).filter((h) => (h.object as THREE.Mesh).isMesh && shown(h.object));
     for (const h of hits) {
       if (h.object.userData.ghost) continue;
       const normal = h.face ? h.face.normal.clone().transformDirection(h.object.matrixWorld).normalize() : new THREE.Vector3(0, 1, 0);

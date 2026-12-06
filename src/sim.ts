@@ -8,6 +8,8 @@ import { ElasticSim, type BandDef } from './elastic';
 import { MagnetSim, type MagnetBody, type SteelBody } from './magnets';
 import { drawThruster, stepThruster, type Thruster } from './thrusters';
 import { FluidSim, type FluidOptions } from './fluid';
+import { HeatSim, PART_HEAT, type PieceInfo } from './heat';
+import { glow } from './materials';
 import { placeTrackLinks, type TrackLook } from './parts/mechanics';
 import * as THREE from 'three';
 import { GRAVITY, KGCM, type ActuatorSpec, type JointDef, type Shape } from './parts/types';
@@ -106,6 +108,12 @@ interface Hold {
   /** how hard it pulls: 1 = normal (the wheel changes it; no top limit) */
   strength: number;
 }
+/** a shape's outside surface, cm2 (for the heat it loses to the air) */
+const areaOf = (s: Shape) =>
+  s.kind === 'box' ? 8 * (s.hx * s.hy + s.hy * s.hz + s.hz * s.hx)
+  : s.kind === 'cylinder' ? 2 * Math.PI * s.radius * (s.radius + 2 * s.halfHeight)
+  : s.kind === 'ball' ? 4 * Math.PI * s.radius ** 2
+  : 4.84 * Math.cbrt(volumeOf(s)) ** 2;
 const volumeOf = (s: Shape) =>
   s.kind === 'box' ? 8 * s.hx * s.hy * s.hz
   : s.kind === 'cylinder' ? Math.PI * s.radius ** 2 * 2 * s.halfHeight
@@ -157,7 +165,7 @@ export class Sim {
     belts: { a: string; b: string }[] = [],
     bands: BandDef[] = [],
     /** water: the drops' size and how many there can be; the water parts (filled at the first step) */
-    water: FluidOptions & { blocks: PartView[] } = { size: 0.6, cap: 4000, blocks: [] },
+    water: FluidOptions & { blocks: PartView[]; heatSpeed?: number } = { size: 0.6, cap: 4000, blocks: [] },
   ) {
     this.world = new R.World({ x: 0, y: -GRAVITY, z: 0 });
     this.world.timestep = STEP;
@@ -378,9 +386,15 @@ export class Sim {
       if (!d) return [];
       v.root.updateWorldMatrix(true, true);
       v.root.visible = false;
-      return [{ name: v.inst.name, round: d.round, w: d.w, h: d.h, d: d.d, matrix: v.root.matrixWorld.clone() }];
+      return [{ name: v.inst.name, round: d.round, w: d.w, h: d.h, d: d.d, matrix: v.root.matrixWorld.clone(), material: d.material, temp: d.temp, form: d.form }];
     });
     if (blocks.length) this.fluid.addBlocks(blocks);
+
+    // heat (heat.ts): hot plates and furnaces, and every piece heat reaches
+    const heaters: RAPIER_NS.RigidBody[] = [];
+    for (const g of this.groups) if (g.members.some((m) => m.view.build.heater)) heaters.push(g.rb);
+    this.heat = new HeatSim(this.world, log, (rb) => this.pieceInfo(rb), heaters, water.heatSpeed ?? 1);
+    this.fluid.heat = this.heat;
 
     // 4. drawing: every body moves to runRoot and follows its group from now on
     for (const g of this.groups) for (const m of g.members) runRoot.attach(m.obj);
@@ -807,6 +821,35 @@ export class Sim {
     return ang + a.start;
   }
 
+  /** what a rigid piece is, for its heat (null: the bench, a frozen drop's piece, anything not a part) */
+  private pieceInfo(rb: RAPIER_NS.RigidBody): PieceInfo | null {
+    const g = this.groups.find((x) => x.rb.handle === rb.handle);
+    if (!g) return null;
+    let mass = 0, C = 0, eps = 0, area = 0, limit: PieceInfo['limit'];
+    let heater: PieceInfo['heater'];
+    for (const m of g.members) {
+      const def = m.view.build.bodies.find((b) => b.name === m.body);
+      const tid = m.view.type.id;
+      const mat = tid === 'furnace' ? 'ceramic' : tid === 'hotplate' ? 'steel' : m.view.build.heatAs && PART_HEAT[m.view.build.heatAs] ? m.view.build.heatAs : typeof m.view.inst.params.material === 'string' && PART_HEAT[m.view.inst.params.material] ? m.view.inst.params.material : m.view.build.pins?.length ? 'electronics' : 'plastic';
+      const ph = PART_HEAT[mat];
+      const a = def ? def.colliders.reduce((s, c) => s + areaOf(c.shape), 0) : 10;
+      mass += m.mass;
+      C += m.mass * ph.c;
+      eps += ph.emissivity * a;
+      area += a;
+      // (the weakest part glued in sets the piece's limit: a servo on a hot plate fails first)
+      if (ph.limit && (!limit || ph.limit.at < limit.at) && !m.view.build.heater) limit = ph.limit;
+      const h = m.view.build.heater;
+      if (h && h.body === m.body) {
+        const local = new THREE.Matrix4().compose(m.offPos, m.offRot, new THREE.Vector3(1, 1, 1));
+        heater = { ...h, name: m.view.inst.name, local };
+      }
+    }
+    if (mass <= 0) return null;
+    const names = [...new Set(g.members.map((m) => m.view.inst.name))];
+    return { name: names.length > 1 ? `${names[0]} (+${names.length - 1} glued)` : names[0], mass, c: C / mass, emissivity: eps / Math.max(area, 1e-6), area, limit, heater };
+  }
+
   /** The hand takes hold of a part at a point (the whole rigid piece it is glued into). */
   grabStart(rbHandleOf: THREE.Object3D, worldPoint: THREE.Vector3) {
     const g = this.groups.find((x) => x.members.some((m) => m.obj === rbHandleOf));
@@ -821,6 +864,18 @@ export class Sim {
     g.rb.wakeUp();
     const kg = g.rb.mass() / 1000;
     console.info(`[hand] holding ${g.members[0].view.inst.name}${g.members.length > 1 ? ` (+${g.members.length - 1} glued)` : ''}: ${kg.toFixed(3)} kg`);
+    return true;
+  }
+  /** The hand takes hold of a solid piece the drops froze into (a cast ingot): not a part, its own body. */
+  grabPiece(rb: RAPIER_NS.RigidBody, worldPoint: THREE.Vector3, name: string) {
+    if (!this.world.bodies.contains(rb.handle)) return false;
+    const p = rb.translation(), q = rb.rotation();
+    const rq = new THREE.Quaternion(q.x, q.y, q.z, q.w);
+    const local = worldPoint.clone().sub(new THREE.Vector3(p.x, p.y, p.z)).applyQuaternion(rq.clone().invert());
+    this.grab = { rb, key: '', local, target: worldPoint.clone(), yaw: 2 * Math.atan2(rq.y, rq.w), heavyTold: false, strength: this.grip };
+    this.grabMore = [];
+    this.handPush(null);
+    console.info(`[hand] holding ${name}: ${(rb.mass() / 1000).toFixed(3)} kg, ${Math.round(this.fluid.clumps.tempOfBody(rb))} C`);
     return true;
   }
   /** Hold these too (after grabStart), each by its point: they keep where they are from the first one
@@ -908,6 +963,12 @@ export class Sim {
    *  weight hangs from it). Each piece of a bunch gets its own (the hand's strength is per piece). */
   private hold(h: Hold) {
     const rb = h.rb;
+    // (a frozen piece that melted again, or broke in two, is a new body: the hand lets go)
+    if (!h.key && !this.world.bodies.contains(rb.handle)) {
+      console.info('[hand] the piece it held melted or broke apart: let go');
+      if (this.grab === h) this.grab = null;
+      return;
+    }
     const qq = rb.rotation(), tt = rb.translation();
     const p = h.local.clone().applyQuaternion(new THREE.Quaternion(qq.x, qq.y, qq.z, qq.w)).add(new THREE.Vector3(tt.x, tt.y, tt.z));
     const c = rb.translation(), v = rb.linvel(), w = rb.angvel();
@@ -1071,6 +1132,7 @@ export class Sim {
     if (this.mech.items.length) this.mech.after(STEP);
     this.elastic.afterStep();
     this.fluid.afterStep();
+    if (this.stepCount % 2 === 1) this.heat.step(STEP * 2);
     this.time += STEP;
     if (++this.stepCount % 12 === 0) this.refreshStaleContacts();
     this.stepActuators();
@@ -1134,6 +1196,8 @@ export class Sim {
 
   /** water: drops poured from the hand, and the water parts' */
   fluid!: FluidSim;
+  /** heat in the parts: hot plates, furnaces, what they warm */
+  heat!: HeatSim;
   /** magnets and the steel they pull (none: no magnets in the build) */
   magnets: MagnetSim | null = null;
   /** round colliders (balls, cylinders): what rolls */
@@ -1264,6 +1328,7 @@ export class Sim {
     for (const t of this.thrusters.values()) drawThruster(t);
     this.elastic.sync();
     this.fluid.sync();
+    this.syncGlow();
     const p = new THREE.Vector3(), q = new THREE.Quaternion();
     for (const g of this.groups) {
       const t = g.rb.translation(), r = g.rb.rotation();
@@ -1273,6 +1338,31 @@ export class Sim {
         m.obj.position.copy(m.offPos).applyQuaternion(q).add(p);
         m.obj.quaternion.copy(q).multiply(m.offRot);
       }
+    }
+  }
+
+  /** heaters glow at their temperature (a furnace's lining orange at 1100 C; a hot plate at 250 C doesn't) */
+  private glowing: { mesh: THREE.Mesh; rb: RAPIER_NS.RigidBody; was: number }[] | null = null;
+  private syncGlow() {
+    if (!this.glowing) {
+      this.glowing = [];
+      for (const g of this.groups)
+        for (const m of g.members)
+          m.obj.traverse((o) => {
+            const mm = o as THREE.Mesh;
+            if (!o.userData.heatGlow || !mm.isMesh) return;
+            mm.material = (mm.material as THREE.MeshStandardMaterial).clone();
+            (mm.material as THREE.MeshStandardMaterial).emissiveIntensity = 1; // (the parts' look leaves it at 0)
+            this.glowing!.push({ mesh: mm, rb: g.rb, was: -1 });
+          });
+    }
+    const c: [number, number, number] = [0, 0, 0];
+    for (const gl of this.glowing) {
+      const T = this.heat.tempOf(gl.rb);
+      if (Math.abs(T - gl.was) < 3) continue;
+      gl.was = T;
+      glow(T, c);
+      (gl.mesh.material as THREE.MeshStandardMaterial).emissive.setRGB(c[0], c[1], c[2]);
     }
   }
 

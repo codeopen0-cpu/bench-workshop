@@ -14,7 +14,9 @@
 //         motor(id) -> { kind, angle, speed, stalled, to(deg | cm, volts), power(-1..1, volts), limp() },   (its moving pieces)
 //         sound(n = 0) -> { tone(hz, volume 0..1, wave), stop() },   (parts with "sound": true)
 //         control(id) -> slider { value } / button { down, presses() } / switch { on } / text { take() } / keys { down, take() },
-//         ranger(id) -> { distance }   (cm to the first thing along its beam, or null) }
+//         ranger(id) -> { distance }   (cm to the first thing along its beam, or null),
+//         port(id) -> { level, flow, temp, what, emit(mLps, material, tempC, powder), drain(mLps), pump(toId, mLps), stop() },
+//         heat(watts) (its own heater), temperature() -> { C } (its body's temperature) }
 // io also has: send(pin, proto, bytes, baud?) (a message along the wire), pwm(pin) -> { hz, duty } | null,
 //   connect(pinA, pinB, on) (join two of its own pins, as a relay or a pressed key does), draw(amps)
 // and the device can have packets(list) { ... }: messages that arrived [{ pin, proto, data, baud }]
@@ -43,8 +45,13 @@ interface Inst {
   amps: number;
   pins: Set<string>;
   /** what its code asked to know each step: its motion, its touch surfaces, light sensors, hearing */
-  want: { m?: 1; t?: string[]; l?: string[]; h?: 1 };
-  sense: { motion: any; touch: Record<string, [number, boolean, boolean]>; light: Record<string, number>; hear: [number, number] };
+  want: { m?: 1; t?: string[]; l?: string[]; h?: 1; p?: string[]; T?: 1 };
+  sense: { motion: any; touch: Record<string, [number, boolean, boolean]>; light: Record<string, number>; hear: [number, number]; ports: Record<string, [number, number, number | null, string]>; T: number };
+  portIds: Set<string>;
+  portCmds: Record<string, any[]>;
+  portsDirty: boolean;
+  heatW: number;
+  heatDirty: boolean;
   touchIds: Set<string>;
   lightIds: Set<string>;
   canHear: boolean;
@@ -184,7 +191,8 @@ self.onmessage = (e: MessageEvent) => {
       uid: m.uid, dev: null, drives: {}, drivesDirty: true, screens: new Map(), cams: new Map(), camsDirty: false, status: [], failed: null,
       motors: new Map(), motorsDirty: false, sounds: [], soundDirty: false, canSound: !!m.sound, ctls: new Map(), ranges: {},
       sends: [], joins: new Map(), joinsDirty: false, amps: 0, pins: new Set(m.pins ?? []),
-      want: {}, sense: { motion: null, touch: {}, light: {}, hear: [0, 0] }, touchIds: new Set(m.touches ?? []), lightIds: new Set(m.lights ?? []),
+      want: {}, sense: { motion: null, touch: {}, light: {}, hear: [0, 0], ports: {}, T: 20 }, touchIds: new Set(m.touches ?? []), lightIds: new Set(m.lights ?? []),
+      portIds: new Set(m.ports ?? []), portCmds: {}, portsDirty: false, heatW: 0, heatDirty: false,
       canHear: !!m.hear, lastScreenPost: -1,
     };
     for (const mo of (m.motors ?? []) as { id: string; kind: string; slide: boolean }[])
@@ -324,6 +332,42 @@ self.onmessage = (e: MessageEvent) => {
         inst.want.h = 1;
         return Object.freeze({ get level() { return inst.sense.hear[0]; }, get hz() { return inst.sense.hear[1]; } });
       },
+      /** a fluid port ("port" in its shape): what is there, and stuff coming out of it or going in.
+       *  level: how full the space round it is (0..1: a float switch, a level sensor); flow: mL a
+       *  second through it (out of it above 0, into it below 0; a flow sensor); temp: C of what is
+       *  there (null: nothing); what: the material that is mostly there ('' nothing). */
+      port(id: string) {
+        if (!inst.portIds.has(id)) throw new Error(`this part has no fluid port "${id}"`);
+        if (!(inst.want.p ??= []).includes(id)) inst.want.p.push(id);
+        const rate = (x: any) => Math.max(0, Math.min(2000, Number(x) || 0));
+        const set = (cmd: any[]) => { inst.portCmds[id] = cmd; inst.portsDirty = true; };
+        return Object.freeze({
+          get level() { return inst.sense.ports[id]?.[0] ?? 0; },
+          get flow() { return inst.sense.ports[id]?.[1] ?? 0; },
+          get temp() { return inst.sense.ports[id]?.[2] ?? null; },
+          get what() { return inst.sense.ports[id]?.[3] ?? ''; },
+          /** stuff comes out: mL a second (up to 2000) of a material (its id: 'water', 'oil', 'sand'...) at a temperature; powder: a solid as grains */
+          emit(mLps: number, material = 'water', tempC = 20, powder = false) { set(['emit', rate(mLps), String(material).slice(0, 32), Math.max(-60, Math.min(2500, Number(tempC) || 20)), !!powder]); },
+          /** what is round it is taken away, up to mL a second (a drain, a sink's plughole) */
+          drain(mLps: number) { set(['drain', rate(mLps)]); },
+          /** a pump: takes what is round this port, up to mL a second, and pushes it out of port `to` (dry: nothing comes) */
+          pump(to: string, mLps: number) {
+            if (!inst.portIds.has(to) || to === id) throw new Error(`pump: this part has no other fluid port "${to}"`);
+            set(['pump', rate(mLps), to]);
+          },
+          stop() { set(['stop']); },
+        });
+      },
+      /** its own heater (a heater cartridge, a hot end, a Peltier's hot side): watts into its body (0..5000; 0 off) */
+      heat(watts: number) {
+        const w = Math.max(0, Math.min(5000, Number(watts) || 0));
+        if (w !== inst.heatW) { inst.heatW = w; inst.heatDirty = true; }
+      },
+      /** its body's temperature (C): heated by its own heater, by what touches it, cooled by the air */
+      temperature() {
+        inst.want.T = 1;
+        return Object.freeze({ get C() { return inst.sense.T; } });
+      },
       /** a distance sensor's beam (a "ranger" in its shape) */
       ranger(id: string) {
         if (!(id in inst.ranges)) inst.ranges[id] = null;
@@ -423,6 +467,8 @@ self.onmessage = (e: MessageEvent) => {
       if (inp.touch) inst.sense.touch = inp.touch;
       if (inp.light) Object.assign(inst.sense.light, inp.light);
       if (inp.hear) inst.sense.hear = inp.hear;
+      if (inp.ports) Object.assign(inst.sense.ports, inp.ports);
+      if (typeof inp.T === 'number') inst.sense.T = inp.T;
       try {
         if (inp.edges?.length) inst.dev.edges?.(inp.edges);
         if (inp.packets?.length) inst.dev.packets?.(inp.packets);
@@ -442,6 +488,8 @@ self.onmessage = (e: MessageEvent) => {
       if (inst.sends.length) { o.sends = inst.sends; inst.sends = []; }
       if (inst.joinsDirty) { o.joins = [...inst.joins.values()]; inst.joinsDirty = false; }
       o.amps = inst.amps;
+      if (inst.portsDirty) { o.ports = { ...inst.portCmds }; inst.portsDirty = false; }
+      if (inst.heatDirty) { o.heatW = inst.heatW; inst.heatDirty = false; }
       o.ranges = Object.keys(inst.ranges);
       o.want = inst.want;
       // (big colour screens: at most 30 pictures a second of simulation time)

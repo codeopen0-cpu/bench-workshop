@@ -58,6 +58,8 @@ export interface Project {
   bands?: Band[];
   /** batteries drain this many times faster than real time (default 1): 60 = an hour a minute */
   batteryTime?: number;
+  /** heat flows this many times faster than real (default 1): only how fast things warm and cool */
+  heatTime?: number;
   /** when it was last changed (ISO): batteries lose charge on the shelf from then till it's opened */
   savedAt?: string;
 }
@@ -147,6 +149,7 @@ export function validate(data: any): { project: Project | null; problems: string
       gravity: typeof data.gravity === 'number' && data.gravity >= 0 && data.gravity <= 3 ? data.gravity : undefined,
       glue: typeof data.glue === 'string' && ['hot', 'super', 'strong', 'none'].includes(data.glue) ? data.glue : undefined,
       batteryTime: typeof data.batteryTime === 'number' && data.batteryTime >= 1 && data.batteryTime <= 86400 ? data.batteryTime : undefined,
+      heatTime: typeof data.heatTime === 'number' && data.heatTime > 1 && data.heatTime <= 100 ? data.heatTime : undefined,
       savedAt: typeof data.savedAt === 'string' && !Number.isNaN(Date.parse(data.savedAt)) ? data.savedAt : undefined,
       belts: Array.isArray(data.belts) ? data.belts.filter((b: any) => b && uids.has(b.a) && uids.has(b.b) && b.a !== b.b).map((b: any) => ({ id: String(b.id || newUid()), a: String(b.a), b: String(b.b), color: typeof b.color === 'string' ? b.color : undefined })) : undefined,
       bands: Array.isArray(data.bands) ? data.bands.filter((b: any) => b?.a && b?.b && uids.has(b.a.uid) && uids.has(b.b.uid) && Number(b.rest) > 0).map((b: any): Band => {

@@ -256,7 +256,11 @@ export interface PartBuild {
   thruster?: ThrusterDef;
   escapement?: EscapementDef;
   /** a block of water (not a solid: at Run it becomes drops, fluid.ts), from its base's middle up */
-  water?: { round: boolean; w: number; h: number; d: number };
+  water?: { round: boolean; w: number; h: number; d: number; material?: string; temp?: number; form?: 'piece' | 'powder' };
+  /** a heater (heat.ts): a hot plate's element, a furnace's lining */
+  heater?: import('../heat').HeaterDef;
+  /** what it is made of, for heat (heat.ts PART_HEAT), when not its "material" param */
+  heatAs?: string;
 }
 
 export interface PartType {

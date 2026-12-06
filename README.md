@@ -92,8 +92,18 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   (Water menu, or P) pours more while it runs. It flows, sloshes, puddles and pours as one smooth
   surface, weighs on what holds it and pushes what it hits, and throws spray where it hits hard (a
   stream landing in a cup, a wave slapping a wall). A Cup part (any size, see-through in
-  acrylic) holds it. The Cup-balancing platform example keeps a cup of water level and in the
-  middle with two servos and a camera looking up through a clear plate.
+  acrylic or glass) holds it. The Cup-balancing platform example keeps a cup of water level and in
+  the middle with two servos and a camera looking up through a clear plate.
+- **Other liquids, metals and powders:** the Water part and the pouring hand can be oil, honey,
+  mercury, molten metals (copper, zinc, tin, lead, aluminium, iron, gold, silver), sand, soda ash,
+  lime, salt and more. Liquids that don't mix float on each other by density (oil on water, water on
+  mercury); powders pour and heap; salt dissolves in water.
+- **Heat:** a hot plate, a crucible furnace and trays or moulds. Things warm where they touch and by
+  radiation, water boils into steam, metals melt and freeze. Melted metals mix into alloys by what
+  is in them (copper and zinc make brass, copper and tin bronze), sand with soda ash and lime melts
+  into glass, and metal poured into a mould freezes into a solid piece you can pick up (careful: the
+  hand warns when it's still hot). Heat can run up to 100 times faster than real (Water menu) to see
+  it sooner. Examples: Brass foundry, Boiling water, Glass from sand, Oil, water and mercury.
 - **Batteries that run down:** what a run uses is gone at the next run, and they lose charge on the
   shelf between sessions (NiMH fast, lithium hardly). Battery time (project settings) speeds it up to
   watch a pack go flat.

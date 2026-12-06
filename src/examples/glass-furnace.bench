@@ -1,0 +1,171 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Glass from sand",
+ "parts": [
+  {
+   "uid": "furnace",
+   "type": "furnace",
+   "name": "Furnace",
+   "params": {
+    "set": 1400,
+    "power": 5000,
+    "hot": true,
+    "r": 6,
+    "depth": 14
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "crucible",
+   "type": "cup",
+   "name": "Crucible",
+   "params": {
+    "dia": 9,
+    "h": 10,
+    "t": 0.5,
+    "material": "graphite",
+    "color": "#3a3a3a"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    3.02,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "sand",
+   "type": "water",
+   "name": "Sand",
+   "params": {
+    "material": "sand",
+    "temp": 20,
+    "shape": "round",
+    "w": 7,
+    "h": 1.8,
+    "d": 7,
+    "form": "powder"
+   },
+   "parent": {
+    "uid": "crucible",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -4.48,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "soda",
+   "type": "water",
+   "name": "Soda ash",
+   "params": {
+    "material": "soda",
+    "temp": 20,
+    "shape": "round",
+    "w": 7,
+    "h": 0.6,
+    "d": 7,
+    "form": "powder"
+   },
+   "parent": {
+    "uid": "crucible",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -2.6,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "lime",
+   "type": "water",
+   "name": "Lime",
+   "params": {
+    "material": "lime",
+    "temp": 20,
+    "shape": "round",
+    "w": 7,
+    "h": 0.3,
+    "d": 7,
+    "form": "powder"
+   },
+   "parent": {
+    "uid": "crucible",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -1.9,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "mould",
+   "type": "tray",
+   "name": "Mould",
+   "params": {
+    "w": 8,
+    "d": 8,
+    "h": 2,
+    "t": 0.5,
+    "material": "steel",
+    "color": "#7d8590"
+   },
+   "parent": null,
+   "pos": [
+    18,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": [],
+ "heatTime": 30
+}

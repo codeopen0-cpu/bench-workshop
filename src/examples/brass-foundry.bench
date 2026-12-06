@@ -1,0 +1,142 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Brass foundry",
+ "parts": [
+  {
+   "uid": "furnace",
+   "type": "furnace",
+   "name": "Furnace",
+   "params": {
+    "set": 1150,
+    "power": 3000,
+    "hot": true,
+    "r": 6,
+    "depth": 14
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "crucible",
+   "type": "cup",
+   "name": "Crucible",
+   "params": {
+    "dia": 9,
+    "h": 10,
+    "t": 0.5,
+    "material": "graphite",
+    "color": "#3a3a3a"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    3.02,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "cu",
+   "type": "water",
+   "name": "Copper powder",
+   "params": {
+    "material": "copper",
+    "temp": 20,
+    "shape": "round",
+    "w": 7.2,
+    "h": 1.6,
+    "d": 7.2,
+    "form": "powder"
+   },
+   "parent": {
+    "uid": "crucible",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -4.48,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "zn",
+   "type": "water",
+   "name": "Zinc powder",
+   "params": {
+    "material": "zinc",
+    "temp": 20,
+    "shape": "round",
+    "w": 7.2,
+    "h": 1.1,
+    "d": 7.2,
+    "form": "powder"
+   },
+   "parent": {
+    "uid": "crucible",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -2.85,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "mould",
+   "type": "tray",
+   "name": "Ingot mould",
+   "params": {
+    "w": 10,
+    "d": 4,
+    "h": 3,
+    "t": 0.5,
+    "material": "steel",
+    "color": "#7d8590"
+   },
+   "parent": null,
+   "pos": [
+    18,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": [],
+ "heatTime": 30
+}

@@ -23,6 +23,10 @@ import springyThings from './springy-things.bench?raw';
 import mechanicalClock from './mechanical-clock.bench?raw';
 import cupBalancer from './cup-balancer.bench?raw';
 import cupBalancerIno from './cup-balancer.ino?raw';
+import brassFoundry from './brass-foundry.bench?raw';
+import kettle from './kettle.bench?raw';
+import liquidLayers from './liquid-layers.bench?raw';
+import glassFurnace from './glass-furnace.bench?raw';
 
 const FILES: Record<string, string> = {
   'obstacle-rover.ino': obstacleIno, 'esp32-web-switch.ino': espSwitchIno, 'wifi-rover.ino': wifiRoverIno, 'servo-arm.ino': servoArmIno, 'micropython-servo.py': mpyServoPy,
@@ -51,4 +55,8 @@ export const EXAMPLES: { name: string; description: string; text: string }[] = [
   { name: 'Springs, bands and bendy things', description: 'A weight bouncing on a rubber band, another on a coil spring, and a steel ruler bending under a weight at its tip, each as stiff as its material and size make it. Press Run and watch them settle; the coil spring\'s status shows its length and force. Grab the weights with the hand to pull them about, or pull the band past 8 times its length and it snaps.', text: springyThings },
   { name: 'Mechanical clock (4-day)', description: 'A whole clock movement, wound for about three and a half days: a mainspring barrel (its hour hand turns once in 12 hours) drives the minute arbor (once an hour), the third arbor, and the 60-tooth escape wheel (its seconds hand turns once a minute), let on half a tooth each swing of a 24.8 cm pendulum. Press Run. The mainspring\'s status shows how many turns are left; below about one turn the push is too weak and it stops.', text: mechanicalClock },
   { name: 'Cup-balancing platform (water)', description: 'A clear plate on two servos keeps a red cup of water level and in the middle: a colour camera under the plate sees the cup through it. Press Run, then push the cup off the middle with the hand and watch the plate nudge it back (a cup slides rather than rolls, so it goes in small steps, and the water sloshes). The pouring hand in the Water menu (P) pours more in while it runs.', text: withFiles(cupBalancer) },
+  { name: 'Brass foundry (heat)', description: 'Copper and zinc powder in a clay-graphite crucible, in a furnace already at 1150 C. Press Run: the zinc melts first, the copper dissolves into it, and in a few seconds it is all liquid brass (the Water menu (P) lists what there is and how hot). Then grab the crucible with the hand, carry it over the steel mould and tip it to pour; wait for the brass to freeze through, and pick up your ingot. Heat runs 30x faster than real on this bench (Water menu: Heat flows). Leave it too long and the zinc boils away, as it does.', text: brassFoundry },
+  { name: 'Boiling water (heat)', description: 'A steel pot of water on a hot plate at 400 C. Press Run: the water at the bottom gets to 100 C first and boils into steam, and the pot boils dry in about six minutes (36 seconds here: heat runs 10x faster on this bench). Turn on Heat view in the Water menu (P) to see how hot each drop is.', text: kettle },
+  { name: 'Oil, water and mercury', description: 'A glass with cooking oil at the bottom, water on it and mercury on top, the wrong way up. Press Run: the heavy mercury sinks through, the light oil rises, and in a couple of seconds they lie in order of how dense they are. They stay apart. Pour in more with the hand (Water menu, P: pick what it pours).', text: liquidLayers },
+  { name: 'Glass from sand (heat)', description: 'Sand, soda ash and lime in a crucible in a furnace at 1400 C. Press Run: the soda ash melts and the sand and lime dissolve into it, making soda-lime glass, the stuff of bottles and windows (the Water menu, P, shows it changing). Grab the crucible with the hand and pour the glass into the mould. Heat runs 30x faster on this bench.', text: glassFurnace },
 ];

@@ -24,7 +24,11 @@ interface Out {
   joins?: [string, string][];
   amps?: number;
   ranges?: string[];
-  want?: { m?: 1; t?: string[]; l?: string[]; h?: 1 };
+  want?: { m?: 1; t?: string[]; l?: string[]; h?: 1; p?: string[]; T?: 1 };
+  /** its fluid ports' orders: ['emit', mL/s, material, C, powder] / ['drain', mL/s] / ['pump', mL/s, to] / ['stop'] */
+  ports?: Record<string, any[]>;
+  /** its own heater, W */
+  heatW?: number;
 }
 
 /** Renders a part camera's picture (set up by the app, which has the 3D scene): RGBA, top row first. */
@@ -121,6 +125,7 @@ class LibRun {
         this.outs.set(uid, {
           ...o, drives: o.drives ?? prev?.drives, screens: o.screens, cams: o.cams ?? prev?.cams,
           motors: o.motors ?? prev?.motors, sound: o.sound ?? prev?.sound, joins: o.joins ?? prev?.joins, sends: undefined,
+          ports: o.ports ?? prev?.ports, heatW: o.heatW ?? prev?.heatW,
         });
         if (o.screens) this.onScreens.get(uid)?.(o.screens);
         if (o.sends?.length) this.onSends.get(uid)?.(o.sends);
@@ -265,6 +270,23 @@ export function libraryDevice(v: PartView, lib: Library, part: LibPart, hooks: D
       const def = o.userData?.light;
       if (def) lights.set(def.id, { obj: o, def, last: -1, lux: 0 });
     });
+  // its fluid ports: markers as well (stuff comes out or goes in there, and is measured there)
+  const ports = new Map<string, { obj: THREE.Object3D; def: { id: string; look: [number, number, number]; r: number } }>();
+  for (const b of v.bodies.values())
+    b.traverse((o) => {
+      const def = o.userData?.port;
+      if (def) ports.set(def.id, { obj: o, def });
+    });
+  const portAt = (id: string, at: THREE.Vector3, dir: THREE.Vector3) => {
+    const pt = ports.get(id)!;
+    pt.obj.updateWorldMatrix(true, false);
+    at.setFromMatrixPosition(pt.obj.matrixWorld);
+    pt.obj.getWorldQuaternion(tmpQ);
+    dir.set(...pt.def.look).normalize().applyQuaternion(tmpQ);
+  };
+  let portsOn = new Map<string, any[]>(); // (what each port is doing: its last order)
+  let heatOn = 0;
+  let simOf: import('../sim').Sim | null = null;
   const touchIds = [...part.shape, ...(part.moving ?? []).flatMap((m) => m.shape)].filter((s) => typeof s.touch === 'string').map((s) => s.touch as string);
   let lastVel: THREE.Vector3 | null = null;
   const pinIds = (v.build.pins ?? []).map((p) => p.id);
@@ -272,7 +294,7 @@ export function libraryDevice(v: PartView, lib: Library, part: LibPart, hooks: D
   r.worker.postMessage({
     t: 'add', uid, device: part.device, name: v.inst.name, params: v.inst.params,
     motors: moving, controls: part.controls ?? [], sound: !!part.sound, pins: pinIds,
-    touches: touchIds, lights: [...lights.keys()], hear: !!part.hear,
+    touches: touchIds, lights: [...lights.keys()], hear: !!part.hear, ports: [...ports.keys()],
     screens: [...screens.values()].map((s) => ({ id: s.def.id, cols: s.def.px[0], rows: s.def.px[1], text: s.def.mode === 'text', rgb: s.def.mode === 'rgb' })),
     cameras: [...cameras.values()].map((cam) => ({ id: cam.def.id, w: cam.def.px[0], h: cam.def.px[1] })),
   });
@@ -365,6 +387,51 @@ export function libraryDevice(v: PartView, lib: Library, part: LibPart, hooks: D
         if (mode === 'limp') c.sim.driveActuator(a, a.target, 0, true);
         else if (mode === 'to' && (a.spec.kind === 'servo' || a.spec.kind === 'stepper')) c.sim.driveActuator(a, def.slide ? val : (val * Math.PI) / 180, vv, false);
         else if (mode === 'power' && a.spec.kind === 'motor') c.sim.driveActuator(a, val, vv, false);
+      }
+      // its fluid ports: what its code last said each does, from where the port is now (it moves with the part)
+      simOf = c.sim;
+      if (o?.ports) {
+        for (const [id, cmd] of Object.entries(o.ports)) {
+          const was = portsOn.get(id);
+          if (was && JSON.stringify(was) === JSON.stringify(cmd)) continue;
+          portsOn.set(id, cmd);
+          // (it was pumping to another port and isn't now: that port stops pouring, unless told otherwise)
+          if (was?.[0] === 'pump' && !(cmd[0] === 'pump' && cmd[2] === was[2]) && ports.has(String(was[2])) && !portsOn.has(String(was[2])))
+            c.sim.fluid.setEmitter(`${uid}/${was[2]}`, new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0.4, 0, null);
+          if (ports.has(id)) {
+            const mL = cmd[0] === 'stop' ? 0 : Number(cmd[1]) || 0;
+            console.info(`[library] ${v.inst.name} port ${id}: ${cmd[0] === 'emit' ? `${cmd[2]} out at ${mL} mL/s, ${cmd[3]} C${cmd[4] ? ' (powder)' : ''}` : cmd[0] === 'drain' ? `drains ${mL} mL/s` : cmd[0] === 'pump' ? `pumps ${mL} mL/s to port ${cmd[2]}` : 'stopped'}`);
+          }
+        }
+        o.ports = undefined;
+      }
+      if (portsOn.size) {
+        const fl = c.sim.fluid;
+        const at = new THREE.Vector3(), dir = new THREE.Vector3();
+        for (const [id, cmd] of portsOn) {
+          const pt = ports.get(id);
+          if (!pt) continue;
+          const key = `${uid}/${id}`;
+          portAt(id, at, dir);
+          if (cmd[0] === 'emit') { fl.setDrain(key, at, pt.def.r, 0, null); fl.setEmitter(key, at, dir, pt.def.r, Number(cmd[1]) || 0, { material: String(cmd[2]), temp: Number(cmd[3]), form: cmd[4] ? 'powder' : 'auto' }); }
+          else if (cmd[0] === 'drain') { fl.setEmitter(key, at, dir, pt.def.r, 0, null); fl.setDrain(key, at, pt.def.r, Number(cmd[1]) || 0, null); }
+          else if (cmd[0] === 'pump' && ports.has(String(cmd[2]))) {
+            const to = String(cmd[2]), toKey = `${uid}/${to}`, rate = Number(cmd[1]) || 0;
+            const at2 = new THREE.Vector3(), dir2 = new THREE.Vector3();
+            portAt(to, at2, dir2);
+            fl.setEmitter(key, at, dir, pt.def.r, 0, null);
+            fl.setEmitter(toKey, at2, dir2, ports.get(to)!.def.r, rate, null);
+            fl.setDrain(key, at, pt.def.r, rate, toKey);
+          } else { fl.setEmitter(key, at, dir, pt.def.r, 0, null); fl.setDrain(key, at, pt.def.r, 0, null); portsOn.delete(id); }
+        }
+      }
+      // its own heater
+      const hw = o?.heatW ?? 0;
+      if (hw !== heatOn) {
+        const rb = c.sim.rigidOf(uid, 'body');
+        if (rb) c.sim.heat.setPower(rb, uid, hw);
+        console.info(`[library] ${v.inst.name}: its heater ${hw ? `on at ${hw} W` : 'off'}`);
+        heatOn = hw;
       }
     },
     sense(c) {
@@ -482,7 +549,22 @@ export function libraryDevice(v: PartView, lib: Library, part: LibPart, hooks: D
         }
         hear = [Math.min(1, Math.round(level * 1000) / 1000), loud > 0.002 ? Math.round(hz) : 0];
       }
-      r.step(c, uid, { v: vv, lv, edges, packets: packetsIn, pwm, motors, ranges, motion, touch, light, hear });
+      let portsIn: Record<string, [number, number, number | null, string]> | undefined;
+      if (asked.p?.length) {
+        const at = new THREE.Vector3(), dir = new THREE.Vector3();
+        for (const id of asked.p) {
+          const pt = ports.get(id);
+          if (!pt) continue;
+          portAt(id, at, dir);
+          const sn = c.sim.fluid.senseAt(at, pt.def.r * 1.5, dir);
+          const own = c.sim.fluid.portFlow(`${uid}/${id}`);
+          const r1 = (x: number) => Math.round(x * 10) / 10;
+          (portsIn ??= {})[id] = [Math.round(sn.level * 1000) / 1000, r1(own !== 0 ? own : sn.flow), sn.temp === null ? null : r1(sn.temp), sn.what];
+        }
+      }
+      let T: number | undefined;
+      if (asked.T) T = Math.round(c.sim.heat.tempOf(c.sim.rigidOf(uid, 'body') ?? null) * 10) / 10;
+      r.step(c, uid, { v: vv, lv, edges, packets: packetsIn, pwm, motors, ranges, motion, touch, light, hear, ports: portsIn, T });
       packetsIn = [];
       // pictures for cameras its code asked for (at the rate it asked, in simulation time)
       const want = r.outs.get(uid)?.cams;
@@ -502,6 +584,12 @@ export function libraryDevice(v: PartView, lib: Library, part: LibPart, hooks: D
       return r.outs.get(uid)?.status ?? ['starting...'];
     },
     dispose() {
+      if (simOf) {
+        for (const id of ports.keys()) { const key = `${uid}/${id}`; try { simOf.fluid.setEmitter(key, new THREE.Vector3(), new THREE.Vector3(0, -1, 0), 0.4, 0, null); simOf.fluid.setDrain(key, new THREE.Vector3(), 0.4, 0, null); } catch { /* (the run is gone) */ } }
+        const rb = simOf.rigidOf(uid, 'body');
+        if (rb && heatOn) try { simOf.heat.setPower(rb, uid, 0); } catch { /* (the run is gone) */ }
+      }
+      portsOn = new Map();
       r.onScreens.delete(uid);
       r.onSends.delete(uid);
       r.onJoins.delete(uid);

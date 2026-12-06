@@ -1,0 +1,118 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Oil, water and mercury",
+ "parts": [
+  {
+   "uid": "glass",
+   "type": "cup",
+   "name": "Glass",
+   "params": {
+    "dia": 7,
+    "h": 13,
+    "t": 0.25,
+    "material": "glass",
+    "color": "#dfe9f2"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "oil",
+   "type": "water",
+   "name": "Cooking oil",
+   "params": {
+    "material": "oil",
+    "temp": 20,
+    "shape": "round",
+    "w": 6.2,
+    "h": 2.8,
+    "d": 6.2
+   },
+   "parent": {
+    "uid": "glass",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -6.23,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "water",
+   "type": "water",
+   "name": "Water",
+   "params": {
+    "material": "water",
+    "temp": 20,
+    "shape": "round",
+    "w": 6.2,
+    "h": 2.8,
+    "d": 6.2
+   },
+   "parent": {
+    "uid": "glass",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -3.25,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "hg",
+   "type": "water",
+   "name": "Mercury",
+   "params": {
+    "material": "mercury",
+    "temp": 20,
+    "shape": "round",
+    "w": 6.2,
+    "h": 0.8,
+    "d": 6.2
+   },
+   "parent": {
+    "uid": "glass",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -0.25,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": []
+}

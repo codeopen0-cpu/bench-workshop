@@ -32,7 +32,12 @@ const LIMITS = {
   touches: 8,
   lights: 4,
   screenPixels: 320 * 320,
+  ports: 8, // fluid ports a part has
+  portRate: 2000, // mL a second a port can pour, drain or pump (the app enforces it while running)
+  heatWatts: 5000, // a part's own heater
+  materials: 32, // substances and mixtures in one library
 };
+const FLUIDS_APP = '0.19.0'; // the first with fluid ports, heaters in parts, heatAs and library materials
 const NEW_FEATURES_APP = '0.3.0'; // the first app with moving parts, sounds, controls, distance sensors, messages
 const SENSING_APP = '0.4.0'; // the first with motion, touch, light, hearing, SPI chips and colour screens
 const older = (a, b) => {
@@ -41,6 +46,44 @@ const older = (a, b) => {
   return false;
 };
 const num = (x) => typeof x === 'number' && Number.isFinite(x);
+
+/** A library's materials: plain data in physical ranges (a "liquid" 1000 times denser than gold, or a
+ *  melting point of a million degrees, would only break runs), no markup in their names. Same rules
+ *  as the app's materials.ts checkMaterial. */
+function checkMaterials(m, out) {
+  if (m === undefined) return false;
+  const where = 'materials';
+  if (!m || typeof m !== 'object') { out.push({ level: 'block', where, what: 'is not { substances, mixtures }' }); return true; }
+  const subs = m.substances ?? [], mixes = m.mixtures ?? [];
+  if (!Array.isArray(subs) || !Array.isArray(mixes)) { out.push({ level: 'block', where, what: 'substances and mixtures must be lists' }); return true; }
+  if (subs.length + mixes.length > LIMITS.materials) out.push({ level: 'block', where, what: `${subs.length + mixes.length} materials (most is ${LIMITS.materials})` });
+  const inRange = (v, lo, hi) => num(v) && v >= lo && v <= hi;
+  const temp = (v) => inRange(v, -273, 5000) || (v && typeof v === 'object' && typeof v.by === 'string' && Array.isArray(v.at) && v.at.length >= 1 && v.at.length <= 16 && v.at.every((p) => Array.isArray(p) && inRange(p[0], 0, 1) && inRange(p[1], -273, 5000)));
+  const ranges = [['solid', 0.05, 25], ['liquid', 0.05, 25], ['bulk', 0.05, 25], ['fusion', 0, 10000], ['vapor', 0, 50000], ['cSolid', 0.05, 20], ['cLiquid', 0.05, 20],
+    ['k', 0.0001, 5], ['visc', 0.0001, 1e9], ['viscFall', 0, 5], ['emissivity', 0, 1], ['cohesion', 0, 0.3], ['maxIn', 0, 1], ['expansion', 0, 0.01], ['friction', 0, 1.5]];
+  const ids = new Set();
+  for (const [kind, list] of [['substance', subs], ['mixture', mixes]]) for (const x of list) {
+    const w = `${where}, ${kind} ${x?.id}`;
+    if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !/^[a-z0-9-]{1,32}$/.test(x.id)) { out.push({ level: 'block', where: w, what: 'its id must be 1-32 of a-z, 0-9, -' }); continue; }
+    if (ids.has(x.id)) out.push({ level: 'block', where: w, what: 'two materials have this id' });
+    ids.add(x.id);
+    if (typeof x.label !== 'string' || !x.label || x.label.length > 48 || MARKUP.test(x.label)) out.push({ level: 'block', where: w, what: 'its label must be plain text, 1-48 characters' });
+    if (x.note !== undefined && (typeof x.note !== 'string' || x.note.length > 200 || MARKUP.test(x.note))) out.push({ level: 'block', where: w, what: 'its note must be plain text, 200 characters at most' });
+    for (const c of ['color', 'solidColor', 'powderColor']) if (x[c] !== undefined && !/^#[0-9a-f]{6}$/i.test(x[c])) out.push({ level: 'block', where: w, what: `${c} must be #rrggbb` });
+    for (const [f, lo, hi] of ranges) if (x[f] !== undefined && !inRange(x[f], lo, hi)) out.push({ level: 'block', where: w, what: `${f} must be a number from ${lo} to ${hi}` });
+    if (kind === 'substance') {
+      for (const f of ['solid', 'liquid', 'fusion', 'vapor', 'cSolid', 'cLiquid', 'k', 'visc', 'emissivity']) if (x[f] === undefined) out.push({ level: 'block', where: w, what: `needs ${f}` });
+      if (!inRange(x.melt, -273, 5000) || !inRange(x.boil, -273, 6000) || !(x.boil > x.melt)) out.push({ level: 'block', where: w, what: 'melt and boil must be -273 to 5000 C, boil above melt' });
+    } else {
+      if (!x.of || typeof x.of !== 'object' || !Object.keys(x.of).length || Object.keys(x.of).length > 6) out.push({ level: 'block', where: w, what: '"of" lists 1-6 substances with [least, most] shares' });
+      else for (const [id, r] of Object.entries(x.of)) if (!Array.isArray(r) || !inRange(r[0], 0, 1) || !inRange(r[1], 0, 1) || r[0] > r[1]) out.push({ level: 'block', where: w, what: `${id} must be [least, most], 0 to 1` });
+      if (!temp(x.melt)) out.push({ level: 'block', where: w, what: 'melt must be a temperature or a curve' });
+      if (x.boil !== undefined && !temp(x.boil)) out.push({ level: 'block', where: w, what: 'boil must be a temperature or a curve' });
+    }
+  }
+  if (subs.length + mixes.length) out.push({ level: 'warn', where, what: `adds materials: ${[...subs, ...mixes].map((x) => x?.id).join(', ')}` });
+  return true;
+}
 
 /** Moving pieces, controls, sounds, distance sensors: within the limits, and said out loud. */
 function checkAbilities(p, where, out) {
@@ -71,6 +114,10 @@ function checkAbilities(p, where, out) {
   if (rangers.length > L.rangers) out.push({ level: 'block', where, what: `${rangers.length} distance sensors (most is ${L.rangers})` });
   for (const r of rangers) if (r.ranger.max !== undefined && !(num(r.ranger.max) && r.ranger.max > 0 && r.ranger.max <= L.range)) out.push({ level: 'block', where, what: `distance sensor ${r.ranger.id}: max must be 1 to ${L.range} cm` });
   if (p?.sound) out.push({ level: 'warn', where, what: 'makes sounds (tones only, volume-limited; the toolbar\'s Sound button mutes them)' });
+  const ports = [...(p?.shape ?? []), ...moving.flatMap((m) => m?.shape ?? [])].filter((x) => x?.port);
+  if (ports.length > L.ports) out.push({ level: 'block', where, what: `${ports.length} fluid ports (most is ${L.ports})` });
+  for (const x of ports) if (typeof x.port.id !== 'string' || (x.port.r !== undefined && !(num(x.port.r) && x.port.r >= 0.1 && x.port.r <= 5))) out.push({ level: 'block', where, what: `fluid port ${x.port.id}: needs an id, and r 0.1 to 5 cm` });
+  if (ports.length) out.push({ level: 'warn', where, what: `has fluid ports (${ports.map((x) => x.port.id).join(', ')}): its code can pour, drain or pump up to ${L.portRate} mL a second through each` });
   return moving.length || ctl.length || rangers.length || p?.sound;
 }
 
@@ -170,6 +217,7 @@ export function checkLibrarySafety(lib, sizeBytes) {
   const codeSize = (lib.code?.length ?? 0) + Object.values(lib.sketch ?? {}).reduce((s, f) => s + (f?.code?.length ?? 0), 0);
   if (codeSize > LIMITS.codeBytes) out.push({ level: 'block', where: 'code', what: `${Math.round(codeSize / 1024)} KB of code is more than can be reviewed (most is ${LIMITS.codeBytes / 1024} KB)` });
   checkCode(lib.code, 'device code', out, true);
+  let fluids = checkMaterials(lib.materials, out) || /\bpart\s*\.\s*(port|heat|temperature)\s*\(/.test(stripComments(lib.code ?? ''));
   for (const [name, f] of Object.entries(lib.sketch ?? {})) {
     if (!/^[\w.+-]+\.(h|hpp)$/.test(name)) out.push({ level: 'block', where: `sketch ${name}`, what: 'its name must look like Name.h (or Name.hpp)' });
     for (const c of [...(f?.classes ?? []), ...(f?.exports ?? [])]) if (!/^[A-Za-z_]\w*$/.test(c)) out.push({ level: 'block', where: `sketch ${name}`, what: `"${c}" is not a name` });
@@ -209,6 +257,11 @@ export function checkLibrarySafety(lib, sizeBytes) {
           out.push({ level: 'block', where, what: 'a convex piece of its shape is not 4 to 1024 points' });
       }
     }
+    if ([...(p?.shape ?? []), ...(p?.moving ?? []).flatMap((m) => m?.shape ?? [])].some((s) => s?.port)) fluids = true;
+    if (p?.heatAs !== undefined) {
+      fluids = true;
+      if (!['plastic', 'wood', 'aluminium', 'steel', 'foam', 'cardboard', 'acrylic', 'graphite', 'ceramic', 'glass', 'electronics'].includes(p.heatAs)) out.push({ level: 'block', where, what: 'heatAs is not one of the app\'s part materials' });
+    }
     const hulls = [...(p?.shape ?? []), ...(p?.moving ?? []).flatMap((m) => m?.shape ?? [])].filter((s) => s?.hull).length;
     if (hulls > 64) out.push({ level: 'block', where, what: `${hulls} convex pieces in its shape (most is 64)` });
   }
@@ -229,6 +282,9 @@ export function checkLibrarySafety(lib, sizeBytes) {
   }
   if (sensing && (!lib.needsApp || older(lib.needsApp, SENSING_APP)))
     out.push({ level: 'block', where: 'needsApp', what: `it uses motion, touch, light, hearing, SPI or colour screens: set "needsApp": "${SENSING_APP}" (older apps can't run it)` });
+  if (fluids && (!lib.needsApp || older(lib.needsApp, FLUIDS_APP)))
+    out.push({ level: 'block', where: 'needsApp', what: `it uses fluid ports, heaters, heatAs or materials: set "needsApp": "${FLUIDS_APP}" (older apps can't run it)` });
+  if (/\bpart\s*\.\s*heat\s*\(/.test(stripComments(lib.code ?? ''))) out.push({ level: 'warn', where: 'device code', what: `heats its parts (up to ${LIMITS.heatWatts} W each)` });
   if (multiturn && (!lib.needsApp || older(lib.needsApp, '0.4.3')))
     out.push({ level: 'block', where: 'needsApp', what: 'it has multi-turn servos ("multiturn": true): set "needsApp": "0.4.3" (older apps can\'t run it)' });
   if (newFeatures && (!lib.needsApp || older(lib.needsApp, NEW_FEATURES_APP)))

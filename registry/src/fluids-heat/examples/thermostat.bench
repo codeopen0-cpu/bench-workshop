@@ -1,0 +1,288 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Thermostat: hold water at 60 C",
+ "parts": [
+  {
+   "uid": "board",
+   "type": "maker-board",
+   "name": "Board",
+   "params": {
+    "usb": true
+   },
+   "parent": null,
+   "pos": [
+    -14,
+    0,
+    6
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "psu",
+   "type": "bench-supply",
+   "name": "Supply (12 V)",
+   "params": {
+    "volts": 12,
+    "amps": 5
+   },
+   "parent": null,
+   "pos": [
+    -14,
+    0,
+    -10
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "fet",
+   "type": "fluids-heat/mosfet",
+   "name": "Heater switch",
+   "params": {},
+   "parent": null,
+   "pos": [
+    -6,
+    0,
+    -4
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "cup",
+   "type": "cup",
+   "name": "Cup",
+   "params": {
+    "dia": 7,
+    "h": 8,
+    "t": 0.25,
+    "material": "steel",
+    "color": "#b8bcc4"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "water",
+   "type": "water",
+   "name": "Water",
+   "params": {
+    "material": "water",
+    "temp": 20,
+    "shape": "round",
+    "w": 4.8,
+    "h": 5.5,
+    "d": 4.8
+   },
+   "parent": {
+    "uid": "cup",
+    "body": "body"
+   },
+   "pos": [
+    -0.4,
+    -2.9,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "heater",
+   "type": "fluids-heat/heater40",
+   "name": "Heater",
+   "params": {},
+   "parent": {
+    "uid": "cup",
+    "body": "body"
+   },
+   "pos": [
+    0.5,
+    -3.75,
+    -1.5
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "probe",
+   "type": "fluids-heat/thermo",
+   "name": "Thermocouple",
+   "params": {},
+   "parent": null,
+   "pos": [
+    2.3,
+    14.3,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    -0.7071068,
+    0.7071068
+   ],
+   "pinned": true
+  }
+ ],
+ "wires": [
+  {
+   "id": "w1",
+   "a": {
+    "uid": "psu",
+    "pin": "+"
+   },
+   "b": {
+    "uid": "fet",
+    "pin": "VIN+"
+   },
+   "color": "#e04848"
+  },
+  {
+   "id": "w2",
+   "a": {
+    "uid": "psu",
+    "pin": "-"
+   },
+   "b": {
+    "uid": "fet",
+    "pin": "VIN-"
+   },
+   "color": "#2b2d33"
+  },
+  {
+   "id": "w3",
+   "a": {
+    "uid": "fet",
+    "pin": "OUT+"
+   },
+   "b": {
+    "uid": "heater",
+    "pin": "+"
+   },
+   "color": "#e04848",
+   "length": 30
+  },
+  {
+   "id": "w4",
+   "a": {
+    "uid": "fet",
+    "pin": "OUT-"
+   },
+   "b": {
+    "uid": "heater",
+    "pin": "-"
+   },
+   "color": "#2b2d33",
+   "length": 30
+  },
+  {
+   "id": "w5",
+   "a": {
+    "uid": "board",
+    "pin": "GP15"
+   },
+   "b": {
+    "uid": "fet",
+    "pin": "TRIG"
+   },
+   "color": "#e8c547"
+  },
+  {
+   "id": "w6",
+   "a": {
+    "uid": "board",
+    "pin": "GND"
+   },
+   "b": {
+    "uid": "fet",
+    "pin": "GND"
+   },
+   "color": "#2b2d33"
+  },
+  {
+   "id": "w7",
+   "a": {
+    "uid": "board",
+    "pin": "3V3"
+   },
+   "b": {
+    "uid": "probe",
+    "pin": "VIN"
+   },
+   "color": "#e04848",
+   "length": 40
+  },
+  {
+   "id": "w8",
+   "a": {
+    "uid": "board",
+    "pin": "GND2"
+   },
+   "b": {
+    "uid": "probe",
+    "pin": "GND"
+   },
+   "color": "#2b2d33",
+   "length": 40
+  },
+  {
+   "id": "w9",
+   "a": {
+    "uid": "board",
+    "pin": "A0"
+   },
+   "b": {
+    "uid": "probe",
+    "pin": "OUT"
+   },
+   "color": "#3cb371",
+   "length": 40
+  }
+ ],
+ "programs": {
+  "board": {
+   "lang": "arduino",
+   "source": "// Thermostat: hold a cup of water at 60 C.\n// A K-type thermocouple on an AD8495 reads the water (OUT = 1.25 V + 5 mV per C) and a MOSFET\n// module switches a 40 W heater cartridge in the cup from a 12 V supply.\n// (The bench's heat runs 30x faster than real, so it warms in a minute instead of half an hour:\n// Water menu, \"Heat flows\".)\n\nconst int HEATER = 15;     // GP15 -> the MOSFET module's TRIG\nconst float SET_C = 60.0;  // what to hold\nconst float BAND = 1.0;    // on below 59 C, off above 61 C\n\nbool heating = false;\nunsigned long lastPrint = 0;\n\nfloat readC() {\n  // average a few readings: the ADC is a little noisy\n  long sum = 0;\n  for (int i = 0; i < 8; i++) sum += analogRead(A0);\n  float volts = (sum / 8.0) * 3.3 / 4095.0;  // (this board reads 0-4095 for 0-3.3 V)\n  return (volts - 1.25) / 0.005;\n}\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(HEATER, OUTPUT);\n  digitalWrite(HEATER, LOW);\n  Serial.println(\"thermostat: holding the water at 60 C\");\n}\n\nvoid loop() {\n  float c = readC();\n  if (!heating && c < SET_C - BAND) {\n    heating = true;\n    digitalWrite(HEATER, HIGH);\n  } else if (heating && c > SET_C + BAND) {\n    heating = false;\n    digitalWrite(HEATER, LOW);\n  }\n  if (millis() - lastPrint >= 1000) {\n    lastPrint = millis();\n    Serial.print(\"water \");\n    Serial.print(c, 1);\n    Serial.print(\" C, heater \");\n    Serial.println(heating ? \"ON\" : \"off\");\n  }\n  delay(50);\n}\n"
+  }
+ },
+ "boards": [],
+ "libraries": [
+  {
+   "id": "fluids-heat",
+   "name": "Fluids and heat",
+   "version": "1.0.0"
+  }
+ ],
+ "heatTime": 30
+}

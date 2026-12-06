@@ -160,3 +160,86 @@ export class Spray {
     this.points.removeFromParent();
   }
 }
+
+/** Steam (and a metal's fume): puffs off a boiling liquid, rising, spreading and fading as they go.
+ *  Only to see: the vapour itself isn't followed (it is gone from the liquid, and its heat with it). */
+export class Steam {
+  readonly cap: number;
+  n = 0;
+  private x: Float32Array;
+  private v: Float32Array;
+  private age: Float32Array;
+  private col: Float32Array;
+  readonly points: THREE.Points;
+  private geo: THREE.BufferGeometry;
+  private pos: THREE.BufferAttribute;
+  private cAttr: THREE.BufferAttribute;
+  private seed = 7;
+  made = 0;
+
+  constructor(size: number, cap = 1500) {
+    this.cap = cap;
+    this.x = new Float32Array(cap * 3);
+    this.v = new Float32Array(cap * 3);
+    this.age = new Float32Array(cap);
+    this.col = new Float32Array(cap * 3);
+    this.geo = new THREE.BufferGeometry();
+    this.pos = new THREE.BufferAttribute(this.x, 3).setUsage(THREE.DynamicDrawUsage);
+    this.cAttr = new THREE.BufferAttribute(this.col, 3).setUsage(THREE.DynamicDrawUsage);
+    this.geo.setAttribute('position', this.pos);
+    this.geo.setAttribute('color', this.cAttr);
+    this.geo.setDrawRange(0, 0);
+    const mat = new THREE.PointsMaterial({ size: Math.max(0.6, 2.2 * size), sizeAttenuation: true, transparent: true, opacity: 0.3, depthWrite: false, vertexColors: true });
+    this.points = new THREE.Points(this.geo, mat);
+    this.points.frustumCulled = false;
+    this.points.name = 'steam';
+  }
+
+  private rnd() {
+    this.seed = (this.seed * 16807) % 2147483647;
+    return (this.seed - 1) / 2147483646;
+  }
+
+  /** a puff from (x, y, z), going up at about `up` cm/s, of colour (r, g, b) */
+  puff(px: number, py: number, pz: number, up: number, r: number, g: number, b: number) {
+    if (this.n >= this.cap) return;
+    const i = this.n++, i3 = i * 3;
+    this.x[i3] = px; this.x[i3 + 1] = py; this.x[i3 + 2] = pz;
+    this.v[i3] = (this.rnd() - 0.5) * 8; this.v[i3 + 1] = up * (0.6 + 0.8 * this.rnd()); this.v[i3 + 2] = (this.rnd() - 0.5) * 8;
+    this.col[i3] = r; this.col[i3 + 1] = g; this.col[i3 + 2] = b;
+    this.age[i] = 0;
+    this.made++;
+  }
+
+  step(dt: number) {
+    const x = this.x, v = this.v;
+    for (let i = this.n - 1; i >= 0; i--) {
+      const i3 = i * 3;
+      this.age[i] += dt;
+      if (this.age[i] > 2.2) {
+        const last = --this.n;
+        if (i !== last) {
+          for (let c = 0; c < 3; c++) { x[i3 + c] = x[last * 3 + c]; v[i3 + c] = v[last * 3 + c]; this.col[i3 + c] = this.col[last * 3 + c]; }
+          this.age[i] = this.age[last];
+        }
+        continue;
+      }
+      // (rising, slowing as it mixes into the air, and drifting)
+      v[i3] *= 0.98; v[i3 + 1] *= 0.985; v[i3 + 2] *= 0.98;
+      x[i3] += v[i3] * dt; x[i3 + 1] += v[i3 + 1] * dt; x[i3 + 2] += v[i3 + 2] * dt;
+    }
+  }
+
+  clear() { this.n = 0; this.sync(); }
+
+  sync() {
+    this.geo.setDrawRange(0, this.n);
+    if (this.n) { this.pos.needsUpdate = true; this.cAttr.needsUpdate = true; }
+  }
+
+  dispose() {
+    this.geo.dispose();
+    (this.points.material as THREE.Material).dispose();
+    this.points.removeFromParent();
+  }
+}

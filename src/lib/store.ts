@@ -3,6 +3,7 @@
 // installed from a .benchlib file someone shared.
 import { DEVICE_MAKERS, sketchLibraries } from '../elec/devices';
 import { PART_BY_ID, registerParts, unregisterParts } from '../parts/catalog';
+import { addLibraryMaterials, removeLibraryMaterials } from '../parts/heat';
 import type { Project } from '../project';
 import { checkLibrary, libPartId, libPartType, type Library } from './format';
 import { libraryDevice } from './runtime';
@@ -132,9 +133,11 @@ function addToApp(lib: Library) {
     // (an imported model set to be a spring gets the spring's panel: Wind buttons, its force)
     DEVICE_MAKERS[id] = (v, hooks) => (v.inst.params.elastic && v.inst.params.elastic !== 'rigid' ? modelSpringDevice(v) : null) ?? libraryDevice(v, lib, p, hooks);
   }
+  if (lib.materials) addLibraryMaterials(lib.id, lib.materials);
   installed.set(lib.id, lib);
 }
 function removeFromApp(lib: Library) {
+  removeLibraryMaterials(lib.id);
   const ids = lib.parts.map((p) => libPartId(lib, p));
   unregisterParts(ids);
   for (const id of ids) delete DEVICE_MAKERS[id];

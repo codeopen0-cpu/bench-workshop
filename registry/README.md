@@ -54,6 +54,11 @@ is towards you.
 - `"touch": "id"` on a solid shape piece: it feels what presses on it. `light` (in `shape`): a
   light sensor's eye. `hear: true`: it hears the bench's sounds. `spi`: its SPI pins
   (`{ "sck", "mosi", "miso", "cs" }`). A screen's `"mode": "rgb"`: full colour (TFTs).
+- `port` (in `shape`): `{ "id", "look": [x, y, z], "r" }` at `at`: a point where liquid or powder
+  comes out or goes in, and is measured (`part.port(id)`). `"heatAs": "steel"` on a part: what it
+  counts as for heat. `materials` on the library: `{ "substances": [...], "mixtures": [...] }`, new
+  liquids, metals and powders for the Water part and the pouring hand (up to 32). These need
+  `"needsApp": "0.19.0"`. See GUIDE.md, "Liquids and heat".
 - Parts using `touch`, `light`, `hear`, `spi`, an rgb screen or `part.motion()` need
   `"needsApp": "0.4.0"`. See GUIDE.md, "Sensing the world".
 - Parts using `moving`, `controls`, `sound` or `ranger` (or messages, below) need
@@ -96,6 +101,10 @@ And (app 0.4.0): `part.motion()` (`accel`, `gyro`, `up`, `heading`, `pos`, `vel`
 an `spi: { transfer(bytes, pins) { return answers } }` handler, and `s.pixels(x, y, w, h, colours)`
 on an rgb screen.
 
+And (app 0.19.0): `part.port(id)` (`level`, `temp`, `what`, `flow`; `emit(mLps, material, tempC,
+powder)`, `drain(mLps)`, `pump(toId, mLps)`, `stop()`), `part.heat(watts)` and
+`part.temperature().C`.
+
 ### Sketch libraries (sketch/*.js)
 
 Plain JavaScript run inside the program's thread, where the Arduino functions (`pinMode`,
@@ -119,7 +128,9 @@ A4988), TT motor with encoder, slide potentiometer, servos beyond 180 degrees (c
 and MG996R 360, 270 and 360 degree positional, HS-785HB sail winch, STS3215 and Dynamixel XL430
 smart servos). Input: keypads, joystick, rotary encoder.
 Wireless: HC-05 Bluetooth, IR remote and receiver, nRF24L01 radios. Storage: SD card. Sound:
-buzzers. Power and logic: relay module, 74HC595 shift register. Each comes with a ready-wired
+buzzers. Power and logic: relay module, 74HC595 shift register, MOSFET switch. Liquids and heat:
+12 V pump, solenoid valve, float switch, water level and flow (YF-S201) sensors, a heater
+cartridge, a thermocouple (AD8495), and glycerine and Field's metal. Each comes with a ready-wired
 example bench; robots to build on: a self-balancing robot, a line follower and a bumper rover.
 
 ## Adding yours to the list

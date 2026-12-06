@@ -8,6 +8,7 @@ import { servoCaseLook, servoHornLook, servoLeadLook } from './servoLook';
 import type { BodyDef, PartBuild, PartType, Q4, V3 } from './types';
 import { ELASTIC, FROM_BLOCK, flexBuild, longest } from './elastic';
 import { MAGNETS } from './magnets';
+import { HEAT_PARTS, materialChoices } from './heat';
 
 const MATERIALS: Record<string, { label: string; density: number }> = {
   plastic: { label: 'Plastic / PLA (1.24 g/cm3)', density: 1.24 },
@@ -17,10 +18,13 @@ const MATERIALS: Record<string, { label: string; density: number }> = {
   foam: { label: 'Foam (0.05)', density: 0.05 },
   cardboard: { label: 'Cardboard (0.7)', density: 0.7 },
   acrylic: { label: 'Acrylic, clear (1.18)', density: 1.18 },
+  graphite: { label: 'Clay-graphite (crucibles, 1.8)', density: 1.8 },
+  ceramic: { label: 'Ceramic / fire brick (2.3)', density: 2.3 },
+  glass: { label: 'Borosilicate glass (2.23)', density: 2.23 },
 };
-/** clear acrylic: see-through, and slippery (polished) */
+/** clear acrylic or glass: see-through, and slippery (polished) */
 function clearIf<T extends THREE.Object3D>(o: T, material: string): T {
-  if (material !== 'acrylic') return o;
+  if (material !== 'acrylic' && material !== 'glass') return o;
   o.traverse((m) => {
     const mm = (m as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
     if (!mm || !(m as THREE.Mesh).isMesh) return;
@@ -221,22 +225,26 @@ const cup: PartType = {
 
 const water: PartType = {
   id: 'water',
-  name: 'Water',
+  name: 'Water (or any material)',
   category: 'Structure',
-  description: 'Water put in before the run: place it on the floor inside a cup, a tank or a tray, sized to fit (round or square). At Run it turns into drops that flow, slosh and weigh on whatever holds them; it is not solid, nothing can be glued to it. While running, the Water menu in the toolbar lets the hand pour more.',
+  description: 'Stuff put in before the run: water, oil, honey, mercury, a metal, sand, salt... Place it on the floor inside a cup, a tank, a tray or a crucible, sized to fit (round or square). At Run a liquid turns into drops that flow, slosh and weigh on whatever holds them; a powder into grains that heap; something solid at its temperature (copper at room temperature, ice below 0 C) into one solid piece. Set how hot it starts: water at -10 C is ice, copper at 1150 C is molten. While running, the Water menu lets the hand pour more.',
   swatch: '#2a7fd4',
   params: [
+    { key: 'material', label: 'Material', kind: 'select', options: materialChoices },
+    { key: 'temp', label: 'Starts at', kind: 'number', min: -60, max: 2500, step: 1, unit: 'C' },
+    { key: 'form', label: 'Below its melting point', kind: 'select', options: [{ value: 'piece', label: 'One solid piece (an ingot, an ice cube)' }, { value: 'powder', label: 'A powder or grains (sand, filings)' }] },
     { key: 'shape', label: 'Shape', kind: 'select', options: [{ value: 'round', label: 'Round' }, { value: 'box', label: 'Square' }] },
     { key: 'w', label: 'Width (round: across)', kind: 'number', min: 0.5, max: 100, step: 0.1, unit: 'cm' },
     { key: 'h', label: 'Height', kind: 'number', min: 0.5, max: 100, step: 0.1, unit: 'cm' },
     { key: 'd', label: 'Depth (square)', kind: 'number', min: 0.5, max: 100, step: 0.1, unit: 'cm' },
   ],
-  defaults: { shape: 'round', w: 6, h: 4, d: 6 },
+  defaults: { material: 'water', temp: 20, form: 'piece', shape: 'round', w: 6, h: 4, d: 6 },
   build: (p) => {
     const round = p.shape !== 'box';
     const d = round ? p.w : p.d;
     const geo = round ? new THREE.CylinderGeometry(p.w / 2, p.w / 2, p.h, 40) : new THREE.BoxGeometry(p.w, p.h, d);
-    const look = mesh(geo, '#2a7fd4', 0, 0, 0, { transparent: true, opacity: 0.5, roughness: 0.1, depthWrite: false });
+    const col = materialChoices.find((m) => m.value === p.material)?.color ?? '#2a7fd4';
+    const look = mesh(geo, col, 0, 0, 0, { transparent: true, opacity: 0.5, roughness: 0.1, depthWrite: false });
     look.castShadow = false;
     const vol = round ? Math.PI * (p.w / 2) ** 2 * p.h : p.w * p.h * d;
     return {
@@ -246,7 +254,7 @@ const water: PartType = {
         visual: look,
       }],
       joints: [],
-      water: { round, w: p.w, h: p.h, d },
+      water: { round, w: p.w, h: p.h, d, material: p.material ?? 'water', temp: p.temp ?? 20, form: p.form === 'powder' ? 'powder' : 'piece' },
     };
   },
 };
@@ -504,7 +512,7 @@ const protoBoard: PartType = {
   }),
 };
 
-export const PARTS: PartType[] = [block, plate, rod, ball, cup, water, ...MAGNETS, wheel, caster, sg90, mg996, ttMotor, ...POWER, protoBoard, ...ELECTRONICS];
+export const PARTS: PartType[] = [block, plate, rod, ball, cup, water, ...HEAT_PARTS(MATERIALS, materialOptions), ...MAGNETS, wheel, caster, sg90, mg996, ttMotor, ...POWER, protoBoard, ...ELECTRONICS];
 export const PART_BY_ID = new Map(PARTS.map((p) => [p.id, p]));
 /** Add part types made elsewhere (the example kit, imported boards); a type already there is replaced. */
 export function registerParts(types: PartType[]) {
@@ -522,4 +530,4 @@ export function unregisterParts(ids: string[]) {
     PART_BY_ID.delete(id);
   }
 }
-export const CATEGORIES = ['Structure', 'Magnets', 'Motion', 'Power', 'Boards', 'Electronics', 'Modules', 'Sensors', 'Courses', 'My boards'];
+export const CATEGORIES = ['Structure', 'Heat', 'Magnets', 'Motion', 'Power', 'Boards', 'Electronics', 'Modules', 'Sensors', 'Courses', 'My boards'];

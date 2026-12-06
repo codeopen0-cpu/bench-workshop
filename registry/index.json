@@ -2,6 +2,24 @@
  "format": "bench-library-index",
  "libraries": [
   {
+   "id": "arducam-ov2640",
+   "name": "ArduCAM Mini 2MP (OV2640)",
+   "version": "1.0.0",
+   "author": "Bench Workshop",
+   "description": "A simulated Arducam Mini 2MP SPI camera (OV2640): it photographs the bench and gives real JPEG or RGB565 bytes from a 384 KB buffer, over the real module's SPI and I2C registers. Includes ArduCAM.h, so sketches for the real camera run. The view is rendered at 160 x 120 and scaled up to the chosen size. Not made by or affiliated with Arducam.",
+   "category": "Sensors",
+   "parts": [
+    "ArduCAM Mini 2MP (OV2640)"
+   ],
+   "url": "libraries/arducam-ov2640.benchlib",
+   "size": 41130,
+   "can": [
+    "see (camera)",
+    "talk SPI"
+   ],
+   "needsApp": "0.15.1"
+  },
+  {
    "id": "bluetooth-hc05",
    "name": "Bluetooth (HC-05)",
    "version": "1.0.0",
@@ -77,7 +95,7 @@
   {
    "id": "color-camera",
    "name": "Colour-tracking camera",
-   "version": "1.1.0",
+   "version": "1.1.1",
    "author": "Bench Workshop",
    "description": "A small camera that finds the biggest patch of one colour (red, green, blue, yellow...) in what it sees and tells a board where it is over I2C, like the Pixy or HuskyLens cameras robots use. A screen on its back shows what it sees. Includes BlobCam.h for sketches.",
    "category": "Sensors",
@@ -85,16 +103,16 @@
     "Colour-tracking camera"
    ],
    "url": "libraries/color-camera.benchlib",
-   "size": 35249,
+   "size": 35643,
    "can": [
     "see (camera)"
    ],
-   "needsApp": "0.13.0"
+   "needsApp": "0.14.0"
   },
   {
    "id": "encoder-motor",
    "name": "Gear motor with encoder",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "author": "Bench Workshop",
    "description": "The yellow TT gear motor with a 20-slot encoder disc and an optical sensor on its shaft: its OUT pin changes as the slots pass, so a board can count how far and how fast it turned. Drive it like any TT motor (through a motor driver).",
    "category": "Motion",
@@ -102,7 +120,7 @@
     "TT motor + encoder (20 slots)"
    ],
    "url": "libraries/encoder-motor.benchlib",
-   "size": 5862,
+   "size": 5863,
    "can": [
     "move"
    ],
@@ -111,7 +129,7 @@
   {
    "id": "extras",
    "name": "Gripper, fingerprint sensor, MP3 player, 7-segment digit",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "author": "Bench Workshop",
    "description": "A servo claw gripper that really grabs things, a fingerprint sensor (R307 / AS608, Adafruit_Fingerprint.h), the DFPlayer Mini MP3 player (DFRobotDFPlayerMini.h) and a single 7-segment LED digit.",
    "category": "Modules",
@@ -122,13 +140,37 @@
     "7-segment digit (0.56\")"
    ],
    "url": "libraries/extras.benchlib",
-   "size": 25118,
+   "size": 25119,
    "can": [
     "move",
     "make sounds",
     "have controls in the run panel"
    ],
    "needsApp": "0.4.0"
+  },
+  {
+   "id": "fluids-heat",
+   "name": "Fluids and heat",
+   "version": "1.0.0",
+   "author": "Bench Workshop",
+   "description": "Parts that move, measure and heat liquids: a 12 V water pump, a solenoid valve on a water supply, a float switch, a water level sensor, a YF-S201 flow sensor, a 40 W heater cartridge and a K-type thermocouple with an AD8495 amplifier. Plus two materials: glycerine and Field's metal (melts at 62 C, in hot water).",
+   "category": "Fluids and heat",
+   "parts": [
+    "Water pump, 12 V (submersible)",
+    "Solenoid valve, 12 V (on a water supply)",
+    "Float switch",
+    "Water level sensor (analog strip)",
+    "Flow sensor YF-S201 (with funnel)",
+    "Heater cartridge, 12 V 40 W",
+    "Thermocouple, K-type, with AD8495 amplifier",
+    "MOSFET switch module (D4184, 15 A)"
+   ],
+   "url": "libraries/fluids-heat.benchlib",
+   "size": 25924,
+   "can": [
+    "make sounds"
+   ],
+   "needsApp": "0.19.0"
   },
   {
    "id": "gps-neo6m",
@@ -146,6 +188,67 @@
     "feel motion"
    ],
    "needsApp": "0.4.0"
+  },
+  {
+   "id": "household-lab",
+   "name": "Household physics lab",
+   "version": "1.0.1",
+   "author": "Bench Workshop",
+   "description": "Everyday things for physics experiments, at their real sizes and weights: boxes and tubes, marbles, ping pong balls, a toy car, a hollow can and a solid cylinder, sticks, clips, washers, nuts and coins, pendulum weights, CDs and jar lids, track liners that slip or grip (wax paper, foil, tape, felt), a stopwatch, and the stands, frames, ramps, curved tracks, straw-sleeve axles and carts to build with. Strings are the app's own: select a part, Rubber band..., then make it Cotton string, Yarn or Fishing line. The steel things (paper and binder clips, washers, nuts, the jar lid, the cup hook and the anchor) are magnetic: the app's magnets (Magnets, in the parts list) pick them up.",
+   "category": "Physics lab",
+   "parts": [
+    "Shoebox (open)",
+    "Shoebox lid",
+    "Cereal box (empty)",
+    "Card stock sheet",
+    "Paper towel tube",
+    "Cardboard circle (10 cm)",
+    "Marble",
+    "Ping pong ball",
+    "Toy car (die-cast)",
+    "Empty can (hollow)",
+    "Wooden cylinder (solid)",
+    "Pencil",
+    "Wooden skewer",
+    "Dowel, 6 mm",
+    "Dowel, 12 mm",
+    "Drinking straw",
+    "Binder clip (medium)",
+    "Paper clip",
+    "Clothespin",
+    "Steel washer (1 in)",
+    "Hex nut (M10)",
+    "Coins taped together (5 quarters)",
+    "Pendulum weight (20 g)",
+    "Pendulum weight (50 g)",
+    "Pendulum weight (100 g)",
+    "CD",
+    "Jar lid",
+    "Track liner: wax paper",
+    "Track liner: aluminium foil",
+    "Track liner: masking tape",
+    "Track liner: felt",
+    "Stopwatch",
+    "Base board (plywood)",
+    "Support block (2x4 offcut)",
+    "Pendulum frame",
+    "Support stand",
+    "Cup hook",
+    "Anchor weight",
+    "Straight ramp (60 cm)",
+    "Curved track (quarter circle)",
+    "Curved track (90 degree turn)",
+    "Axle in a straw sleeve",
+    "Cardboard cart",
+    "Spinning disc stand"
+   ],
+   "url": "libraries/household-lab.benchlib",
+   "size": 40549,
+   "can": [
+    "move",
+    "have controls in the run panel"
+   ],
+   "needsApp": "0.17.8"
   },
   {
    "id": "ir-remote",
@@ -226,7 +329,7 @@
   {
    "id": "lcd-i2c",
    "name": "LCD 16x2 and 20x4 (I2C)",
-   "version": "1.1.0",
+   "version": "1.1.1",
    "author": "Bench Workshop",
    "description": "The classic blue 16x2 character LCD and its bigger 20x4 brother (HD44780) with an I2C backpack (PCF8574): text over just 2 wires. Includes LiquidCrystal_I2C.h for sketches; real firmware using LiquidCrystal_I2C works too.",
    "category": "Displays",
@@ -235,7 +338,7 @@
     "LCD 20x4 (I2C)"
    ],
    "url": "libraries/lcd-i2c.benchlib",
-   "size": 9838,
+   "size": 9850,
    "can": []
   },
   {
@@ -289,26 +392,29 @@
   {
    "id": "motion-sensors",
    "name": "Motion sensors",
-   "version": "1.0.0",
+   "version": "1.1.1",
    "author": "Bench Workshop",
-   "description": "Sensors that feel how they move and which way they face: a tilt switch, a compass (QMC5883L, as on the GY-271) and an ADXL345 accelerometer. They feel the real motion of whatever they're glued to: pick it up with the hand and tilt it. Also sketch libraries for the app's own MPU-6050 (Adafruit_MPU6050.h and MPU6050.h), and a self-balancing robot to build on.",
+   "description": "Sensors that feel how they move and which way they face: a tilt switch, a compass (QMC5883L, as on the GY-271) an ADXL345 accelerometer and a PMW3901 optical flow sensor (it sees the floor slide past: how far it moved, for drones and rovers). They feel the real motion of whatever they're glued to: pick it up with the hand and tilt it. Also sketch libraries for the app's own MPU-6050 (Adafruit_MPU6050.h and MPU6050.h), and a self-balancing robot to build on.",
    "category": "Sensors",
    "parts": [
     "Tilt switch (SW-520D module)",
     "Compass (QMC5883L, GY-271)",
-    "Accelerometer (ADXL345)"
+    "Accelerometer (ADXL345)",
+    "Optical flow sensor (PMW3901)"
    ],
    "url": "libraries/motion-sensors.benchlib",
-   "size": 29466,
+   "size": 44136,
    "can": [
-    "feel motion"
+    "measure distance",
+    "feel motion",
+    "talk SPI"
    ],
    "needsApp": "0.4.0"
   },
   {
    "id": "motor-drivers",
    "name": "Motor drivers and movers",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "author": "Bench Workshop",
    "description": "More ways to drive and move things: the TB6612FNG (two small motors, efficient) and BTS7960 (one big motor, 43 A) drivers, a vibration motor that really shakes what it's on, a push-pull solenoid, and a linear actuator.",
    "category": "Motion",
@@ -320,7 +426,7 @@
     "Linear actuator (12 V, 10 cm)"
    ],
    "url": "libraries/motor-drivers.benchlib",
-   "size": 10535,
+   "size": 10542,
    "can": [
     "move"
    ],
@@ -380,7 +486,7 @@
   {
    "id": "ps2-controller",
    "name": "PS2 wireless controller",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "author": "Bench Workshop",
    "description": "The PS2-style wireless game pad that comes with most robot car kits: its receiver goes on the board (PS2X_lib.h), the pad's buttons and sticks drive the robot. Play it with a real game pad plugged into your PC, the keyboard (arrows, 1-4, Q/E, Enter), or the run panel.",
    "category": "Controls",
@@ -388,7 +494,7 @@
     "PS2 controller receiver"
    ],
    "url": "libraries/ps2-controller.benchlib",
-   "size": 7948,
+   "size": 7941,
    "can": [
     "have controls in the run panel"
    ],
@@ -397,7 +503,7 @@
   {
    "id": "radio-bus",
    "name": "LoRa radio, CAN bus and RS485",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "author": "Bench Workshop",
    "description": "Talking further and tougher: a LoRa radio (SX1278, long range, slow; LoRa.h), a CAN bus module (MCP2515 + TJA1050, as in cars; mcp_can.h) and an RS485 transceiver (MAX485, long wires in noisy places, with Serial). Radios on the same frequency and settings hear each other; CAN and RS485 modules talk over their wires.",
    "category": "Communication",
@@ -407,7 +513,7 @@
     "RS485 transceiver (MAX485)"
    ],
    "url": "libraries/radio-bus.benchlib",
-   "size": 19777,
+   "size": 19840,
    "can": [
     "talk SPI"
    ],
@@ -454,7 +560,7 @@
   {
    "id": "sd-card",
    "name": "SD card module",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "author": "Bench Workshop",
    "description": "A micro-SD card module (SPI) for keeping data: log readings to a file, read them back. The card holds its files while the run lasts (stop the run and it's a fresh card; its files are listed in the run panel). Includes SD.h.",
    "category": "Storage",
@@ -462,7 +568,7 @@
     "SD card module"
    ],
    "url": "libraries/sd-card.benchlib",
-   "size": 13410,
+   "size": 13458,
    "can": [
     "talk SPI"
    ],
@@ -471,7 +577,7 @@
   {
    "id": "servos",
    "name": "More servos: 360, continuous, winch and smart",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "author": "Bench Workshop",
    "description": "Servos beyond 180 degrees. Continuous ones that spin round and round (FS90R, MG996R 360: the signal sets speed and direction), positional ones with 270 and 360 degrees of travel, a sail winch servo that turns three and a half turns, and two smart serial-bus servos that turn to any angle and report back (Feetech STS3215 with SCServo.h, Dynamixel XL430 with Dynamixel2Arduino.h).",
    "category": "Motion",
@@ -485,7 +591,7 @@
     "Smart servo Dynamixel XL430-W250"
    ],
    "url": "libraries/servos.benchlib",
-   "size": 51820,
+   "size": 51840,
    "can": [
     "move"
    ],
@@ -527,7 +633,7 @@
   {
    "id": "tft-displays",
    "name": "Colour TFTs, round and e-paper displays",
-   "version": "1.1.0",
+   "version": "1.1.1",
    "author": "Bench Workshop",
    "description": "Full-colour SPI screens: the 1.8\" ST7735 (128 x 160) and the 2.8\" ILI9341 (240 x 320). Draw shapes, text and pictures with the Adafruit GFX functions. Includes Adafruit_ST7735.h, Adafruit_ILI9341.h, Adafruit_ST7789.h and Adafruit_GFX.h. Also a 240 x 240 ST7789, a round GC9A01 (1.28\", for watch faces and gauges) and a 2.13\" e-paper panel (Adafruit_EPD: it keeps its picture with the power off).",
    "category": "Displays",
@@ -539,7 +645,7 @@
     "E-paper display 2.13\" (SSD1680, 250x122)"
    ],
    "url": "libraries/tft-displays.benchlib",
-   "size": 151243,
+   "size": 151242,
    "can": [
     "talk SPI"
    ],
@@ -548,7 +654,7 @@
   {
    "id": "tm1637-display",
    "name": "4-digit display (TM1637)",
-   "version": "1.0.0",
+   "version": "1.0.1",
    "author": "Bench Workshop",
    "description": "The red 4-digit 7-segment display with a colon (a clock display) on a TM1637 chip: two wires, CLK and DIO. Includes TM1637Display.h. The part decodes the real TM1637 signals bit by bit.",
    "category": "Displays",
@@ -556,7 +662,7 @@
     "4-digit display (TM1637)"
    ],
    "url": "libraries/tm1637-display.benchlib",
-   "size": 10015,
+   "size": 10016,
    "can": [],
    "needsApp": "0.3.0"
   },

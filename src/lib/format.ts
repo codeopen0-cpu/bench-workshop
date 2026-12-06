@@ -10,6 +10,9 @@ import { boxMesh, cylMesh, group, headerRow, mesh } from '../parts/geo';
 import type { BodyDef, JointDef, ParamDef, PartType, PinDef, PinKind, V3 } from '../parts/types';
 import { glbFromBase64 } from '../kit/netboard';
 import { MODEL_ELASTIC_DEFAULTS, MODEL_ELASTIC_PARAMS, modelElastic } from './modelflex';
+import { checkMaterial, MIXTURES, SUBSTANCES } from '../materials';
+/** heat.ts PART_HEAT's names (a copy: the checker runs without the app's heat code) */
+const HEAT_KINDS = ['plastic', 'wood', 'aluminium', 'steel', 'foam', 'cardboard', 'acrylic', 'graphite', 'ceramic', 'glass', 'electronics'];
 
 export const LIB_FORMAT = 'bench-library';
 export const LIB_FORMAT_VERSION = 1;
@@ -50,6 +53,18 @@ export interface LibShapeItem {
   roll?: number;
   /** ferromagnetic (steel, iron): magnets pull it. Needs app 0.17.8. */
   iron?: boolean;
+  /** a fluid port: a nozzle, a drain, a pump's inlet or outlet, a level or flow sensor's spot, a
+   *  thermometer's tip. Its code uses it with part.port(id). Not drawn. Needs app 0.19.0. */
+  port?: LibPort;
+}
+/** A point on the part where liquid (or a powder) comes out, goes in, or is measured. */
+export interface LibPort {
+  id: string;
+  /** the way out of it, in the part's frame (default [0, -1, 0]: down, a nozzle pointing down) */
+  look?: V3;
+  /** its opening's radius, cm (default 0.4; 0.1 to 5): how wide a stream comes out, how far round it
+   *  a drain takes or a sensor feels */
+  r?: number;
 }
 export interface LibScreen {
   id: string;
@@ -134,6 +149,8 @@ export const LIB_LIMITS = {
   touches: 8,
   lights: 4,
   voices: 2, // sounds at once, per part
+  ports: 8,
+  materials: 32, // substances and mixtures, per library
 };
 export interface LibPin {
   id: string;
@@ -158,6 +175,10 @@ export interface LibPinRow {
 export interface LibPart {
   id: string;
   name: string;
+  /** what it is made of for heat (heat.ts PART_HEAT: plastic, steel, aluminium, ceramic, glass,
+   *  electronics...): how much heat it holds and what is too hot for it. Default: electronics if it has
+   *  pins, else plastic. Needs app 0.19.0. */
+  heatAs?: string;
   category?: string;
   description?: string;
   swatch?: string;
@@ -215,6 +236,10 @@ export interface Library {
   examples?: { name: string; description?: string; project: any }[];
   /** the oldest Bench Workshop it works in (its parts use something newer apps added, like cameras) */
   needsApp?: string;
+  /** new materials for the Water part and the pouring hand: substances (a new oil, a metal) and
+   *  named mixtures of them or of the built-in ones (an alloy, a glass). Checked before they are used
+   *  (materials.ts: checkMaterial). Needs app 0.19.0. */
+  materials?: { substances?: any[]; mixtures?: any[] };
 }
 declare const __APP_VERSION__: string;
 export const APP_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
@@ -248,6 +273,10 @@ export function checkLibrary(raw: any): { lib: Library | null; problems: string[
     if (p.device && !raw.code) problems.push(`part ${p.id} uses device "${p.device}" but the library has no code`);
     const lim = limitProblem(p);
     if (lim) return bad(`part ${p.id}: ${lim}`);
+  }
+  if (raw.materials !== undefined) {
+    const mp = materialsProblem(raw.materials, raw.id);
+    if (mp) return bad(mp);
   }
   if (raw.sketch && typeof raw.sketch === 'object')
     for (const [name, f] of Object.entries<any>(raw.sketch))
@@ -294,6 +323,16 @@ export function limitProblem(p: any): string | null {
   if (rangers.length > L.rangers) return `${rangers.length} distance sensors (most is ${L.rangers})`;
   for (const r of rangers) if (typeof r.ranger.id !== 'string' || (r.ranger.max !== undefined && !(num(r.ranger.max) && r.ranger.max > 0 && r.ranger.max <= L.range))) return `distance sensor ${r.ranger.id}: max must be 1 to ${L.range} cm`;
   const items = [...(p.shape ?? []), ...moving.flatMap((m: any) => m.shape ?? [])];
+  if (p.heatAs !== undefined && !(typeof p.heatAs === 'string' && HEAT_KINDS.includes(p.heatAs))) return `heatAs must be one of ${HEAT_KINDS.join(', ')}`;
+  const ports = items.filter((x: any) => x?.port);
+  if (ports.length > L.ports) return `${ports.length} fluid ports (most is ${L.ports})`;
+  for (const x of ports) {
+    const pt = x.port;
+    if (typeof pt.id !== 'string' || !/^[\w-]{1,32}$/.test(pt.id)) return 'a fluid port needs a name ("port": { "id": "out" })';
+    if (pt.r !== undefined && !(num(pt.r) && pt.r >= 0.1 && pt.r <= 5)) return `fluid port ${pt.id}: r must be 0.1 to 5 cm`;
+    if (pt.look !== undefined && !(Array.isArray(pt.look) && pt.look.length === 3 && pt.look.every(num) && Math.hypot(...pt.look) > 1e-6)) return `fluid port ${pt.id}: look must be a direction [x, y, z]`;
+  }
+  if (new Set(ports.map((x: any) => x.port.id)).size !== ports.length) return 'two fluid ports have the same id';
   const touches = items.filter((x: any) => x?.touch !== undefined);
   if (touches.length > L.touches) return `${touches.length} touch surfaces (most is ${L.touches})`;
   for (const t of touches) {
@@ -405,6 +444,8 @@ export function libPartType(lib: Library, part: LibPart): PartType {
         // (for the circuit check: the part's own copper and design findings)
         shorts: part.shorts,
         designIssues: part.designIssues,
+        // (what it is made of, for heat: a heater cartridge is steel, not electronics that fail at 90 C)
+        heatAs: part.heatAs,
       } as any;
     },
   };
@@ -450,6 +491,10 @@ function shapesOf(items: LibShapeItem[]) {
       // a light sensor's eye: an invisible marker too (a tiny picture from here gives its brightness)
       o = new THREE.Object3D();
       o.userData = { light: { ...it.light, fov: Math.min(170, Math.max(5, it.light.fov ?? 90)) } };
+    } else if (it.port) {
+      // a fluid port: an invisible marker (where stuff comes out or goes in, and which way)
+      o = new THREE.Object3D();
+      o.userData = { port: { id: it.port.id, look: it.port.look ?? [0, -1, 0], r: Math.min(5, Math.max(0.1, it.port.r ?? 0.4)) } };
     } else if (it.ranger) {
       // a distance sensor's beam: also an invisible marker (measured from here while running)
       o = new THREE.Object3D();
@@ -608,4 +653,25 @@ export function screensOf(root: THREE.Object3D) {
     if (s) out.set(s.def.id, s);
   });
   return out;
+}
+
+/** A library's materials: each one checked (its numbers in range, its parts known), ids unique and
+ *  not taken by the built-in ones. Returns what is wrong, or null. */
+export function materialsProblem(m: any, libId: string): string | null {
+  if (!m || typeof m !== 'object') return 'its materials are not a list';
+  const subs = m.substances ?? [], mixes = m.mixtures ?? [];
+  if (!Array.isArray(subs) || !Array.isArray(mixes)) return 'materials.substances and materials.mixtures must be lists';
+  if (subs.length + mixes.length > LIB_LIMITS.materials) return `${subs.length + mixes.length} materials (most is ${LIB_LIMITS.materials})`;
+  const builtIn = new Set([...SUBSTANCES.map((x) => x.id), ...MIXTURES.map((x) => x.id)]);
+  const mine = new Set<string>();
+  for (const x of [...subs, ...mixes]) {
+    if (!x || typeof x.id !== 'string') return 'a material has no id';
+    if (builtIn.has(x.id)) return `material ${x.id}: that name is a built-in material's`;
+    if (mine.has(x.id)) return `two materials are called ${x.id}`;
+    mine.add(x.id);
+  }
+  const subIds = new Set([...SUBSTANCES.map((x) => x.id), ...subs.map((x: any) => x.id)]);
+  for (const x of subs) { const p = checkMaterial(x, 'substance', (id) => subIds.has(id)); if (p) return `material ${x.id} (library ${libId}): ${p}`; }
+  for (const x of mixes) { const p = checkMaterial(x, 'mixture', (id) => subIds.has(id)); if (p) return `material ${x.id} (library ${libId}): ${p}`; }
+  return null;
 }
