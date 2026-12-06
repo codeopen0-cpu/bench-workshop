@@ -8,6 +8,7 @@
 // They are fine mist, a tiny part of the water's volume each: drawn, not weighed (the water keeps all
 // its mass, and nothing is pushed by them).
 import * as THREE from 'three';
+import { puffTexture } from './fluidGas';
 
 /** below this sudden change of speed (cm/s), a drop throws nothing off */
 export const SPRAY_FROM = 45;
@@ -189,7 +190,7 @@ export class Steam {
     this.geo.setAttribute('position', this.pos);
     this.geo.setAttribute('color', this.cAttr);
     this.geo.setDrawRange(0, 0);
-    const mat = new THREE.PointsMaterial({ size: Math.max(0.6, 2.2 * size), sizeAttenuation: true, transparent: true, opacity: 0.3, depthWrite: false, vertexColors: true });
+    const mat = new THREE.PointsMaterial({ size: Math.max(0.6, 2.2 * size), sizeAttenuation: true, transparent: true, opacity: 0.3, depthWrite: false, vertexColors: true, map: puffTexture(), alphaTest: 0.01 });
     this.points = new THREE.Points(this.geo, mat);
     this.points.frustumCulled = false;
     this.points.name = 'steam';

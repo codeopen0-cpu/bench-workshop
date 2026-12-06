@@ -1,0 +1,142 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "White smoke from two liquids",
+ "parts": [
+  {
+   "uid": "box",
+   "type": "chamber",
+   "name": "Sealed chamber",
+   "params": {
+    "w": 26,
+    "h": 12,
+    "d": 12,
+    "t": 0.5,
+    "material": "acrylic",
+    "lid": true,
+    "burst": 40,
+    "color": "#cfe6f5"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "dishA",
+   "type": "cup",
+   "name": "Dish (ammonia)",
+   "params": {
+    "dia": 6,
+    "h": 1.6,
+    "t": 0.2,
+    "material": "glass",
+    "color": "#dfe9f2"
+   },
+   "parent": null,
+   "pos": [
+    -8,
+    0.52,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "nh3",
+   "type": "water",
+   "name": "Ammonia solution",
+   "params": {
+    "material": "ammonia-water",
+    "temp": 20,
+    "shape": "round",
+    "w": 5.2,
+    "h": 0.8,
+    "d": 5.2
+   },
+   "parent": {
+    "uid": "dishA",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -0.5800000000000001,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "dishB",
+   "type": "cup",
+   "name": "Dish (hydrochloric acid)",
+   "params": {
+    "dia": 6,
+    "h": 1.6,
+    "t": 0.2,
+    "material": "glass",
+    "color": "#dfe9f2"
+   },
+   "parent": null,
+   "pos": [
+    8,
+    0.52,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "hcl",
+   "type": "water",
+   "name": "Hydrochloric acid",
+   "params": {
+    "material": "hydrochloric",
+    "temp": 20,
+    "shape": "round",
+    "w": 5.2,
+    "h": 0.8,
+    "d": 5.2
+   },
+   "parent": {
+    "uid": "dishB",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -0.5800000000000001,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": [],
+ "heatTime": 1
+}

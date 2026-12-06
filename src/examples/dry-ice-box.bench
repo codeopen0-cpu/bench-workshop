@@ -1,0 +1,118 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Dry ice in a sealed box",
+ "parts": [
+  {
+   "uid": "box",
+   "type": "chamber",
+   "name": "Sealed chamber",
+   "params": {
+    "w": 16,
+    "h": 14,
+    "d": 14,
+    "t": 0.5,
+    "material": "acrylic",
+    "lid": true,
+    "burst": 25,
+    "color": "#cfe6f5"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "beaker",
+   "type": "cup",
+   "name": "Beaker",
+   "params": {
+    "dia": 8,
+    "h": 8,
+    "t": 0.25,
+    "material": "glass",
+    "color": "#dfe9f2"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0.52,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "water",
+   "type": "water",
+   "name": "Warm water",
+   "params": {
+    "material": "water",
+    "temp": 45,
+    "shape": "round",
+    "w": 7.4,
+    "h": 3.5,
+    "d": 7.4
+   },
+   "parent": {
+    "uid": "beaker",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -3.73,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "ice",
+   "type": "water",
+   "name": "Dry ice",
+   "params": {
+    "material": "co2",
+    "temp": -79,
+    "shape": "round",
+    "w": 3.2,
+    "h": 1.6,
+    "d": 3.2
+   },
+   "parent": {
+    "uid": "beaker",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    0.4500000000000002,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": [],
+ "heatTime": 1
+}

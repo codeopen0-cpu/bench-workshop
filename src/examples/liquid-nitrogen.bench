@@ -1,0 +1,87 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Liquid nitrogen",
+ "parts": [
+  {
+   "uid": "cup",
+   "type": "cup",
+   "name": "Thin cup",
+   "params": {
+    "dia": 8,
+    "h": 8,
+    "t": 0.15,
+    "material": "acrylic",
+    "color": "#dfe9f2"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "ln2",
+   "type": "water",
+   "name": "Liquid nitrogen",
+   "params": {
+    "material": "nitrogen",
+    "temp": -200,
+    "shape": "round",
+    "w": 7,
+    "h": 4,
+    "d": 7
+   },
+   "parent": {
+    "uid": "cup",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -3.83,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "block",
+   "type": "block",
+   "name": "Steel block",
+   "params": {
+    "w": 6,
+    "h": 3,
+    "d": 6,
+    "material": "steel",
+    "color": "#7d8590"
+   },
+   "parent": null,
+   "pos": [
+    14,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": [],
+ "heatTime": 1
+}

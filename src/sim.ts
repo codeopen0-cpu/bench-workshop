@@ -9,7 +9,8 @@ import { MagnetSim, type MagnetBody, type SteelBody } from './magnets';
 import { drawThruster, stepThruster, type Thruster } from './thrusters';
 import { FluidSim, type FluidOptions } from './fluid';
 import { HeatSim, PART_HEAT, type PieceInfo } from './heat';
-import { glow } from './materials';
+import { AIR_T, glow } from './materials';
+import { P0, type Chamber } from './fluidGas';
 import { placeTrackLinks, type TrackLook } from './parts/mechanics';
 import * as THREE from 'three';
 import { GRAVITY, KGCM, type ActuatorSpec, type JointDef, type Shape } from './parts/types';
@@ -119,6 +120,19 @@ const volumeOf = (s: Shape) =>
   : s.kind === 'cylinder' ? Math.PI * s.radius ** 2 * 2 * s.halfHeight
   : s.kind === 'hull' ? Math.max(1e-4, s.volume)
   : (4 / 3) * Math.PI * s.radius ** 3;
+
+/** a pin as drawn: a red ball head on a short steel needle (the point is where it holds) */
+function pinLook() {
+  const g = new THREE.Group();
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.45, 16, 12), new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.35, emissive: 0x401010 }));
+  head.position.y = 1.6;
+  const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.02, 1.6, 8), new THREE.MeshStandardMaterial({ color: 0xc8ccd2, metalness: 0.9, roughness: 0.25 }));
+  needle.position.y = 0.8;
+  g.add(head, needle);
+  g.userData.pinMark = true;
+  g.traverse((o) => (o.userData.ghost = true));
+  return g;
+}
 
 export class Sim {
   world: RAPIER_NS.World;
@@ -395,9 +409,13 @@ export class Sim {
     for (const g of this.groups) if (g.members.some((m) => m.view.build.heater)) heaters.push(g.rb);
     this.heat = new HeatSim(this.world, log, (rb) => this.pieceInfo(rb), heaters, water.heatSpeed ?? 1);
     this.fluid.heat = this.heat;
+    this.setupChambers();
 
     // 4. drawing: every body moves to runRoot and follows its group from now on
     for (const g of this.groups) for (const m of g.members) runRoot.attach(m.obj);
+    this.pinRoot = new THREE.Group();
+    this.pinRoot.name = 'pins';
+    runRoot.add(this.pinRoot);
 
     const loose = this.groups.filter((g) => !g.fixed).length;
     this.log(`running: ${this.groups.length} rigid pieces (${loose} free), ${this.actuators.length} motors`);
@@ -1011,6 +1029,226 @@ export class Sim {
     const p = this.grab.rb.translation(), q = this.grab.rb.rotation();
     return this.grab.local.clone().applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w)).add(new THREE.Vector3(p.x, p.y, p.z));
   }
+
+  // ---------------------------------------------------------------------------------- sealed boxes
+  /** the Chamber parts: each box's inside (for the gas), its lid, latches and gauge */
+  /** how far a lid can be off its seat (cm) and still keep the gas in */
+  static SEAL = 0.2;
+  private boxes: { c: Chamber; lid: RAPIER_NS.RigidBody | null; seat: THREE.Vector3; up: THREE.Vector3; area: number; burst: number; latched: boolean; needle: THREE.Object3D | null; wasSealed: boolean; peak: number; offAt?: number }[] = [];
+  private setupChambers() {
+    for (const g of this.groups) for (const m of g.members) {
+      const ch = m.view.build.chamber;
+      if (!ch || m.body !== ch.body) continue;
+      const lidG = ch.lid ? this.groups.find((x) => x !== g && x.members.some((mm) => mm.view === m.view && mm.body === ch.lid)) : undefined;
+      const c: Chamber = {
+        key: `${m.view.inst.uid}`, name: m.view.inst.name, rb: g.rb,
+        centre: new THREE.Vector3(...ch.centre).applyQuaternion(m.offRot).add(m.offPos),
+        half: new THREE.Vector3(...ch.half), q: m.offRot.clone(),
+        sealed: !!lidG, moles: 0, pressure: P0, gasT: AIR_T, grams: new Map(),
+      };
+      this.boxes.push({
+        c, lid: lidG ? lidG.rb : null,
+        seat: new THREE.Vector3(...(ch.seat ?? [0, 0, 0])).applyQuaternion(m.offRot).add(m.offPos),
+        up: new THREE.Vector3(0, 1, 0).applyQuaternion(m.offRot),
+        area: 4 * ch.half[0] * ch.half[2], burst: ch.burst, latched: ch.burst > 0, needle: m.obj.getObjectByName('gaugeNeedle') ?? null,
+        wasSealed: !!lidG, peak: P0,
+      });
+      // (a lid that pops comes down fast on walls half a centimetre thick: swept, so it lands on
+      //  them rather than slipping through between two steps)
+      if (lidG) lidG.rb.enableCcd(true);
+      console.info(`[gas] ${c.name}: a box of ${(8 * ch.half[0] * ch.half[1] * ch.half[2] / 1000).toFixed(2)} L, ${lidG ? `lid on, ${ch.burst > 0 ? `latches hold up to ${ch.burst} kPa over the air` : 'no latches (the lid only rests on it)'}` : 'no lid (open)'}`);
+    }
+    this.fluid.chambers = this.boxes.map((b) => b.c);
+  }
+  /** each step: is each box shut (its lid on its seat)? The gas inside pushes on the lid (latched:
+   *  the latches take it, until it's more than they can hold); the gauge shows the pressure */
+  private chamberStep() {
+    const q = new THREE.Quaternion(), t = new THREE.Vector3(), up = new THREE.Vector3();
+    this.boxes.forEach((b, j) => {
+      const c = b.c;
+      if (!this.world.bodies.contains(c.rb.handle)) return;
+      const r = c.rb.rotation(), tr = c.rb.translation();
+      q.set(r.x, r.y, r.z, r.w);
+      t.set(tr.x, tr.y, tr.z);
+      up.copy(b.up).applyQuaternion(q);
+      let sealed = false, lift = 0;
+      if (b.lid && this.world.bodies.contains(b.lid.handle)) {
+        const lt = b.lid.translation(), lr = b.lid.rotation();
+        const seat = b.seat.clone().applyQuaternion(q).add(t);
+        const lidUp = new THREE.Vector3(0, 1, 0).applyQuaternion(new THREE.Quaternion(lr.x, lr.y, lr.z, lr.w));
+        const off = new THREE.Vector3(lt.x, lt.y, lt.z).sub(seat);
+        lift = off.dot(up);
+        sealed = off.length() < Sim.SEAL && lidUp.dot(up) > 0.99;
+      }
+      // (no gas in it yet: just the air shut in, at the walls' temperature)
+      if (!this.fluid.gas.n) c.pressure = sealed ? P0 * ((this.heat.tempOf(c.rb) + 273.15) / (AIR_T + 273.15)) : P0;
+      if (sealed !== b.wasSealed) {
+        if (!sealed) {
+          const over = Math.max(0, b.peak - P0);
+          // (a burst: what was in it rushes out, faster the harder it was pushing)
+          this.fluid.gas.vent(j, up, Math.min(160, over / 1000 * 3));
+          console.info(`[gas] ${c.name}: opened (lid off) at ${(b.peak / 1000).toFixed(1)} kPa; its gas is out in the room now`);
+          b.offAt = this.time;
+        } else console.info(`[gas] ${c.name}: shut (lid back on its seat)`);
+        b.wasSealed = sealed;
+      }
+      // (after it came off: where the lid ends up, once it has stopped)
+      if (b.offAt !== undefined && b.lid && this.time - b.offAt > 0.5) {
+        const lv = b.lid.linvel();
+        if (Math.hypot(lv.x, lv.y, lv.z) < 2) {
+          const lt = b.lid.translation();
+          console.info(`[gas] ${c.name}: the lid came to rest ${lift.toFixed(1)} cm ${lift >= 0 ? 'above' : 'below'} its seat, at (${lt.x.toFixed(1)}, ${lt.y.toFixed(1)}, ${lt.z.toFixed(1)}), ${(this.time - b.offAt).toFixed(1)} s after it came off${lift < -1 && Math.hypot(lt.x - t.x, lt.z - t.z) < c.half.x ? ' - INSIDE the box: it went through the walls' : ''}`);
+          b.offAt = undefined;
+        }
+      }
+      c.sealed = sealed;
+      if (!sealed) c.pressure = P0;
+      b.peak = c.pressure;
+      const dP = c.pressure - P0;
+      if (sealed && b.latched && dP > b.burst * 1000) {
+        b.latched = false;
+        this.log(`${c.name}: the gas inside pushed ${(dP / 1000).toFixed(0)} kPa over the air: more than the latches hold (${b.burst} kPa). The lid blew off!`, 'warn');
+      }
+      // the gas pushing the lid up (and the floor down), when nothing holds it: Pa x cm2 / 10 = g cm/s2 x ... (1 Pa on 1 cm2 = 1e-4 N = 10 g cm/s2)
+      if (sealed && b.lid && (!b.latched || b.burst <= 0) && Math.abs(dP) > 1) {
+        let F = dP * b.area * 10 * STEP;
+        // (pushing up, the gas does work only until the lid is off its seat: after that it's out.
+        //  In one step of 1/240 s a hard push would carry the lid far past that, so the push is no
+        //  more than the speed that work gives: v^2 = v0^2 + 2 a gap)
+        if (F > 0) {
+          const m = b.lid.mass(), lv = b.lid.linvel();
+          const v0 = Math.max(0, lv.x * up.x + lv.y * up.y + lv.z * up.z);
+          const gap = Math.max(0.01, Sim.SEAL - Math.max(0, lift));
+          const most = m * (Math.sqrt(v0 * v0 + 2 * (F / STEP / m) * gap) - v0);
+          F = Math.min(F, Math.max(0, most));
+        }
+        const lt = b.lid.translation();
+        kickAt(b.lid, { x: up.x * F, y: up.y * F, z: up.z * F }, { x: lt.x, y: lt.y, z: lt.z });
+        kickAt(c.rb, { x: -up.x * F, y: -up.y * F, z: -up.z * F }, { x: tr.x, y: tr.y, z: tr.z });
+        b.lid.wakeUp();
+      }
+      // the gauge: 0 to 3 atmospheres over 270 degrees
+      if (b.needle) {
+        const atm = Math.max(0, Math.min(3, c.pressure / P0));
+        b.needle.rotation.z = ((135 - atm * 90) * Math.PI) / 180;
+      }
+    });
+  }
+  /** each box: its pressure (kPa), how hot its gas is, sealed or not, and what gas is in it */
+  chamberReadings() {
+    return this.boxes.map((b) => ({ name: b.c.name, kPa: b.c.pressure / 1000, gasT: b.c.gasT, sealed: b.c.sealed, latched: b.latched, burst: b.burst, grams: [...b.c.grams] }));
+  }
+
+  // ---------------------------------------------------------------------------------- pins
+  /** Pins stuck through pieces into the air where they are: one pin and the piece only turns about
+   *  that point (a ball joint); two and it only turns about the line through them (a hinge); three
+   *  not in a line hold it still. Each pinned piece is joined to a fixed body of its own, made where
+   *  the piece was when the latest pin went in (so the pins' points match in both). */
+  private pins = new Map<number, { rb: RAPIER_NS.RigidBody; name: string; locals: THREE.Vector3[]; anchor: RAPIER_NS.RigidBody | null; joint: RAPIER_NS.ImpulseJoint | null; marks: THREE.Object3D[] }>();
+  private pinRoot: THREE.Group | null = null;
+  /** Pin (or unpin, when there is a pin within 1 cm) what the hand holds, at the point it holds it by.
+   *  Returns how many pins that piece has now, or -1 when the hand holds nothing that can be pinned. */
+  pinHeld(): number {
+    if (!this.grab) return -1;
+    const rb = this.grab.rb;
+    if (!this.world.bodies.contains(rb.handle) || rb.isFixed()) return -1;
+    const g = this.groups.find((x) => x.rb === rb);
+    const name = g ? g.members[0].view.inst.name : 'the piece';
+    let pin = this.pins.get(rb.handle);
+    if (!pin) this.pins.set(rb.handle, (pin = { rb, name, locals: [], anchor: null, joint: null, marks: [] }));
+    const at = this.grab.local.clone();
+    const near = pin.locals.findIndex((l) => l.distanceTo(at) < 1);
+    if (near >= 0) pin.locals.splice(near, 1);
+    else {
+      // (a fourth pin has nothing left to stop: the oldest comes out)
+      if (pin.locals.length >= 3) pin.locals.shift();
+      pin.locals.push(at);
+    }
+    this.rebuildPin(pin);
+    return pin.locals.length;
+  }
+  /** Take every pin out of a piece (by any object of the part, or a frozen piece's body). */
+  unpin(rb: RAPIER_NS.RigidBody) {
+    const pin = this.pins.get(rb.handle);
+    if (!pin) return 0;
+    const n = pin.locals.length;
+    pin.locals = [];
+    this.rebuildPin(pin);
+    return n;
+  }
+  /** the rigid body a drawn object of a part moves with */
+  bodyOf(obj: THREE.Object3D): RAPIER_NS.RigidBody | null {
+    const g = this.groups.find((x) => x.members.some((m) => m.obj === obj));
+    return g ? g.rb : null;
+  }
+  /** the body the hand holds (null: nothing) */
+  heldBody() {
+    return this.grab ? this.grab.rb : null;
+  }
+  /** how many pins hold a piece */
+  pinCount(rb: RAPIER_NS.RigidBody) {
+    return this.pins.get(rb.handle)?.locals.length ?? 0;
+  }
+  private rebuildPin(pin: { rb: RAPIER_NS.RigidBody; name: string; locals: THREE.Vector3[]; anchor: RAPIER_NS.RigidBody | null; joint: RAPIER_NS.ImpulseJoint | null; marks: THREE.Object3D[] }) {
+    const R = this.R, rb = pin.rb;
+    if (pin.joint && this.world.impulseJoints.contains(pin.joint.handle)) this.world.removeImpulseJoint(pin.joint, true);
+    if (pin.anchor && this.world.bodies.contains(pin.anchor.handle)) this.world.removeRigidBody(pin.anchor);
+    pin.joint = pin.anchor = null;
+    for (const m of pin.marks) m.removeFromParent();
+    pin.marks = [];
+    rb.wakeUp();
+    const L = pin.locals;
+    if (!L.length) {
+      this.pins.delete(rb.handle);
+      console.info(`[pin] ${pin.name}: no pins, it moves freely`);
+      return;
+    }
+    const t = rb.translation(), r = rb.rotation();
+    pin.anchor = this.world.createRigidBody(R.RigidBodyDesc.fixed().setTranslation(t.x, t.y, t.z).setRotation(r));
+    const v = (a: THREE.Vector3) => ({ x: a.x, y: a.y, z: a.z });
+    let kind: string;
+    let data: RAPIER_NS.JointData;
+    // (three pins in a line hold no more than two: still a hinge, about that line)
+    const area = L.length === 3 ? L[1].clone().sub(L[0]).cross(L[2].clone().sub(L[0])).length() : 0;
+    if (L.length === 3 && area > 0.25) {
+      kind = 'held still (3 pins)';
+      data = R.JointData.fixed(v(L[0]), { x: 0, y: 0, z: 0, w: 1 }, v(L[0]), { x: 0, y: 0, z: 0, w: 1 });
+    } else if (L.length >= 2) {
+      const far = L.length === 3 ? [L[1], L[2]].reduce((a, b) => (b.distanceTo(L[0]) > a.distanceTo(L[0]) ? b : a)) : L[1];
+      const axis = far.clone().sub(L[0]);
+      if (axis.length() < 0.05) axis.set(0, 1, 0);
+      axis.normalize();
+      kind = `a hinge (${L.length} pins in a line)`;
+      data = R.JointData.revolute(v(L[0]), v(L[0]), v(axis));
+    } else {
+      kind = 'turns about 1 pin';
+      data = R.JointData.spherical(v(L[0]), v(L[0]));
+    }
+    pin.joint = this.world.createImpulseJoint(data, pin.anchor, rb, true);
+    pin.joint.setContactsEnabled(false);
+    // the pins drawn: a red head on a steel needle, at each point (they stay where they went in)
+    if (this.pinRoot) {
+      const q = new THREE.Quaternion(r.x, r.y, r.z, r.w), o = new THREE.Vector3(t.x, t.y, t.z);
+      for (const l of L) {
+        const m = pinLook();
+        m.position.copy(l.clone().applyQuaternion(q).add(o));
+        this.pinRoot.add(m);
+        pin.marks.push(m);
+      }
+    }
+    const w = L.map((l) => l.clone().applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w)).add(new THREE.Vector3(t.x, t.y, t.z)));
+    console.info(`[pin] ${pin.name}: ${kind}, at ${w.map((p) => `(${p.x.toFixed(1)}, ${p.y.toFixed(1)}, ${p.z.toFixed(1)})`).join(' ')}`);
+  }
+  /** each step: a piece that melted, broke apart or was taken away loses its pins */
+  private pinsCheck() {
+    for (const [h, pin] of this.pins) {
+      if (this.world.bodies.contains(h)) continue;
+      for (const m of pin.marks) m.removeFromParent();
+      if (pin.anchor && this.world.bodies.contains(pin.anchor.handle)) this.world.removeRigidBody(pin.anchor);
+      this.pins.delete(h);
+      console.info(`[pin] ${pin.name} is gone (melted or broke apart): its pins came out`);
+    }
+  }
   /** The solid hand (the palm, pushing things) at a point, or away (null). It moves there over the
    *  next step, so what it bumps gets the hand's speed. */
   handPush(at: THREE.Vector3 | null) {
@@ -1117,6 +1355,8 @@ export class Sim {
         }
       }
     }
+    if (this.pins.size) this.pinsCheck();
+    if (this.boxes.length) this.chamberStep();
     if (this.grab) this.hold(this.grab);
     for (const h of this.grabMore) this.hold(h);
     if (this.wireRopes.length) this.pullWires();

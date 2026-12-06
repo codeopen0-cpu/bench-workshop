@@ -1621,6 +1621,39 @@ export class App {
   }
 
   // ------------------------------------------------------------------------------------ the hand
+  /** X while running: holding something, pin it in the air at the point held (or take out the pin
+   *  there); not holding, over a pinned piece, take all its pins out. */
+  private pinKey() {
+    const sim = this.sim!;
+    if (this.grabLine.visible) {
+      const rb = sim.heldBody();
+      const before = rb ? sim.pinCount(rb) : 0;
+      const n = sim.pinHeld();
+      if (n < 0) { this.hint('That can not be pinned'); return; }
+      if (n > before || (n === before && n === 3)) {
+        const what = n === 1 ? 'it can only turn about that point; grab it somewhere else to swing it, X there adds a second pin (a hinge)'
+          : n === 2 ? 'a hinge: it only turns about the line through the two pins; a third pin off that line holds it still'
+          : 'three pins: it is held still (X on a pin takes it out)';
+        this.log(`pinned (${n}): ${what}`);
+        this.hint(`Pinned (${n}): ${what}`);
+        // (the point held can't move now: the hand lets go so the next grab can swing it)
+        if (this.lastPointer) this.releaseGrab(this.lastPointer);
+      } else {
+        this.log(`pin taken out: ${n} left`);
+        this.hint(n ? `Pin taken out: ${n} left` : 'Pin taken out: it moves freely');
+      }
+      return;
+    }
+    const ev = this.lastPointer;
+    if (!ev) return;
+    const hit = this.stage.pick(ev, [this.stage.runRoot], false);
+    let o: THREE.Object3D | null = hit ? hit.object : null;
+    while (o && !o.userData.isBody && !o.userData.clump) o = o.parent;
+    const piece = o?.userData.clump as { rb: RAPIER_NS.RigidBody } | undefined;
+    const rb = piece ? piece.rb : o ? sim.bodyOf(o) : null;
+    const n = rb ? sim.unpin(rb) : 0;
+    this.hint(n ? `Took out ${n} pin${n > 1 ? 's' : ''}: it moves freely` : 'X: hold a piece and press X to pin it at that point; X over a pinned piece takes its pins out');
+  }
   /** Let go of what the grab holds. */
   private releaseGrab(ev: { clientX: number; clientY: number }) {
     this.sim?.grabEnd();
@@ -1838,7 +1871,7 @@ export class App {
               }
               more = this.sim.grabAlso(items);
             }
-            this.hint(`Holding ${more ? `${more + 1} pieces` : 'it'} (grip ${Math.round(this.sim.grip * 100)} %): mouse moves ${more ? 'them' : 'it'}; W A S D / R F move the camera and ${more ? 'they come' : 'it comes'} along (Shift: faster), right-drag turns the camera, Q / E turn ${more ? 'them' : 'it'}, wheel or Up / Down arrows = grip, let go to drop`);
+            this.hint(`Holding ${more ? `${more + 1} pieces` : 'it'} (grip ${Math.round(this.sim.grip * 100)} %): mouse moves ${more ? 'them' : 'it'}; W A S D / R F move the camera and ${more ? 'they come' : 'it comes'} along (Shift: faster), right-drag turns the camera, Q / E turn ${more ? 'them' : 'it'}, wheel or Up / Down arrows = grip, X pins it where you hold it, let go to drop`);
             this.grabLine.visible = true;
             const pos = this.grabLine.geometry.attributes.position as THREE.BufferAttribute;
             pos.setXYZ(1, hit.point.x, hit.point.y, hit.point.z);
@@ -2033,6 +2066,11 @@ export class App {
         ev.preventDefault();
         const g = this.sim.setGrip(this.sim.grip * (k === 'arrowup' ? 1.25 : 1 / 1.25));
         this.hint(`Grip: ${Math.round(g * 100)} % (${Math.round(g * 60)} N)${g <= 0.05 ? ' (gentlest)' : ''}  ·  Up / Down arrow (or the wheel) = firmer / gentler  ·  Q / E turn it  ·  let go to drop it`);
+        return;
+      }
+      if (this.sim && this.mode !== 'build' && k === 'x' && !ev.ctrlKey) {
+        ev.preventDefault();
+        this.pinKey();
         return;
       }
       if (this.sim && this.grabLine.visible && (k === 'q' || k === 'e') && !ev.ctrlKey) {
@@ -2286,7 +2324,7 @@ export class App {
       matSel.value = this.water.material;
     };
     fillMats();
-    const tempIn = el('input', { type: 'number', min: '-60', max: '2500', step: '10', className: 'tb-select', style: 'width:6em' }) as HTMLInputElement;
+    const tempIn = el('input', { type: 'number', min: '-200', max: '2500', step: '10', className: 'tb-select', style: 'width:6em' }) as HTMLInputElement;
     const formSel = el('select', { className: 'tb-select' }) as HTMLSelectElement;
     for (const [v, label] of [['auto', 'as it is at that temperature'], ['powder', 'as a powder (a solid, ground)']]) formSel.append(el('option', { value: v, textContent: label }));
     const heatSel = el('select', { className: 'tb-select' }) as HTMLSelectElement;
@@ -2331,14 +2369,15 @@ export class App {
       }
       if (waterNote.textContent !== live) waterNote.textContent = live;
       const hot = this.sim ? this.sim.heat.readings().filter((r) => Math.abs(r.T - 20) >= 1).sort((a, b) => b.T - a.T).slice(0, 5) : [];
-      const ht = hot.map((r) => `${r.name}: ${Math.round(r.T)} C${r.power !== null ? ` (heater ${Math.round(r.power)} W)` : ''}`).join('\n');
+      const ht = [...hot.map((r) => `${r.name}: ${Math.round(r.T)} C${r.power !== null ? ` (heater ${Math.round(r.power)} W)` : ''}`),
+        ...(this.sim ? this.sim.chamberReadings().map((c) => `${c.name}: ${c.kPa.toFixed(1)} kPa, ${c.sealed ? 'shut' : 'open'}`) : [])].join('\n');
       if (heatNote.textContent !== ht) heatNote.textContent = ht;
       clearBtn.disabled = !f || !f.n;
     };
     pourBox.onchange = () => this.setPour(pourBox.checked);
     rateSel.onchange = () => { this.water.rate = Number(rateSel.value); this.saveWater(); };
     matSel.onchange = () => { this.water.material = matSel.value; this.saveWater(); };
-    tempIn.onchange = () => { const t = Number(tempIn.value); if (isFinite(t)) this.water.temp = Math.max(-60, Math.min(2500, t)); this.saveWater(); };
+    tempIn.onchange = () => { const t = Number(tempIn.value); if (isFinite(t)) this.water.temp = Math.max(-200, Math.min(2500, t)); this.saveWater(); };
     formSel.onchange = () => { this.water.form = formSel.value === 'powder' ? 'powder' : 'auto'; this.saveWater(); };
     heatSel.onchange = () => { this.snapshot(); const x = Number(heatSel.value); this.project.heatTime = x > 1 ? x : undefined; this.changed(false); this.saveWater(); this.log(`heat: flows ${x === 1 ? 'in real time' : `${x}x faster than real`} on this bench (saved with it; the physics doesn't change: only how fast things warm and cool)`); };
     heatViewBox.onchange = () => { this.water.heatView = heatViewBox.checked; this.saveWater(); };
@@ -2786,6 +2825,20 @@ export class App {
     const sim = this.sim!;
     box.append(el('div', { className: 'insp-title', textContent: 'Running' }),
       el('div', { className: 'insp-sub', textContent: 'What every part is doing. Servos and motors without wires can be driven by hand here.' }));
+    // sealed boxes: their pressure and what gas is in them
+    for (const [j, c0] of sim.chamberReadings().entries()) {
+      const card = el('div', { className: 'box' }, el('b', { textContent: c0.name }));
+      const lines = el('div', { className: 'status-line', style: 'white-space:pre-line' });
+      card.append(lines);
+      box.append(card);
+      this.readouts.push(() => {
+        const c = sim.chamberReadings()[j];
+        if (!c) return;
+        const gas = c.grams.filter(([, g]) => g >= 0.005).map(([l, g]) => `${l} ${g < 1 ? g.toFixed(2) : g.toFixed(1)} g`).join(', ');
+        const txt = `${c.sealed ? 'Shut' : 'Open'}: ${c.kPa.toFixed(1)} kPa (${(c.kPa / 101.325).toFixed(2)} atm)${c.sealed ? `, gas at ${Math.round(c.gasT)} C` : ''}\n${c.burst > 0 ? (c.latched ? `Latches hold up to ${c.burst} kPa over the air` : 'Latches gave way') : 'No latches: the lid only rests on it'}${gas ? `\nIn it: ${gas}` : ''}`;
+        if (lines.textContent !== txt) lines.textContent = txt;
+      });
+    }
     for (const d of this.circuit?.devices ?? []) {
       if (!d.status && !d.controls) continue;
       const card = el('div', { className: 'box' });
@@ -2883,7 +2936,7 @@ export class App {
       'Your own designs: My boards > Import 3D model (.stl) makes a part of it (its look, its weight, and a solid shape that keeps holes and hollows open); pieces of it that don\'t touch (gears, a lid, a clock\'s hands) can each become their own part, put down as they sat in the model. ' +
       'Grid (toolbar, G): parts snap to it when placed or moved; a part you put things on gets its own grid that fits it (odd sizes too), shown as blue dots. UI (toolbar): how big the buttons and text are; auto follows your display settings and screen. ' +
       'Your own boards: My boards (bottom of the parts list) > Import KiCad board or Make a part. Libraries: add-on parts to download. ' +
-      'Drag with the left mouse to turn the view, right to slide, wheel to move forward and back the way you look (Ctrl + wheel: zoom).Run starts everything; while running, drag a part to pick it up and carry it (while holding: W A S D and R / F move the camera and what you hold comes along, right-drag turns the camera, Q / E turn it, the wheel sets the grip; let go to drop or throw it); hold Shift to shove things with a small ball. Click buttons to press them. Pin graph shows pins over time; Plot in a serial monitor graphs printed numbers.', 'info');
+      'Drag with the left mouse to turn the view, right to slide, wheel to move forward and back the way you look (Ctrl + wheel: zoom).Run starts everything; while running, drag a part to pick it up and carry it (while holding: W A S D and R / F move the camera and what you hold comes along, right-drag turns the camera, Q / E turn it, the wheel sets the grip, X pins it in the air at the point you hold (1 pin: it turns about it; 2: a hinge; 3: held still; X on a pin again takes it out); let go to drop or throw it); hold Shift to shove things with a small ball. Click buttons to press them. Pin graph shows pins over time; Plot in a serial monitor graphs printed numbers.', 'info');
   }
 }
 

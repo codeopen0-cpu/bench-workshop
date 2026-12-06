@@ -1,0 +1,117 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Iodine crystals",
+ "parts": [
+  {
+   "uid": "box",
+   "type": "chamber",
+   "name": "Sealed chamber",
+   "params": {
+    "w": 22,
+    "h": 18,
+    "d": 22,
+    "t": 0.5,
+    "material": "acrylic",
+    "lid": true,
+    "burst": 60,
+    "color": "#cfe6f5"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "plate",
+   "type": "hotplate",
+   "name": "Hot plate",
+   "params": {
+    "set": 160,
+    "power": 600,
+    "hot": true,
+    "dia": 12
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0.6,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "dish",
+   "type": "cup",
+   "name": "Dish",
+   "params": {
+    "dia": 7,
+    "h": 1.5,
+    "t": 0.2,
+    "material": "glass",
+    "color": "#dfe9f2"
+   },
+   "parent": {
+    "uid": "plate",
+    "body": "body"
+   },
+   "pos": [
+    0,
+    4.2,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "iodine",
+   "type": "water",
+   "name": "Iodine",
+   "params": {
+    "material": "iodine",
+    "temp": 20,
+    "shape": "round",
+    "w": 5,
+    "h": 0.6,
+    "d": 5,
+    "form": "powder"
+   },
+   "parent": {
+    "uid": "dish",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -0.53,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": [],
+ "heatTime": 30
+}

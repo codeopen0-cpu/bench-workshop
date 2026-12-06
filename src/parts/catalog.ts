@@ -223,6 +223,87 @@ const cup: PartType = {
   },
 };
 
+const chamber: PartType = {
+  id: 'chamber',
+  name: 'Sealed chamber (clear box)',
+  category: 'Structure',
+  description: 'A clear box with a lid: put things in it (a Water part of dry ice, iodine on a hot plate, two dishes of ammonia and hydrochloric acid) and watch the gases they give off. Shut, it keeps its gas in and the gauge on the front shows the pressure; latches hold the lid down until the gas pushes harder than they can take, then it pops. Lift the lid off by hand (grab it) to open it, and put it back to close it. Without latches (0) the lid only rests there, held down by its weight, and rattles like a pot lid.',
+  swatch: '#9ec9e6',
+  params: [
+    { key: 'w', label: 'Width (inside)', kind: 'number', min: 4, max: 80, step: 0.5, unit: 'cm' },
+    { key: 'h', label: 'Height (inside)', kind: 'number', min: 4, max: 80, step: 0.5, unit: 'cm' },
+    { key: 'd', label: 'Depth (inside)', kind: 'number', min: 4, max: 80, step: 0.5, unit: 'cm' },
+    { key: 't', label: 'Wall', kind: 'number', min: 0.3, max: 2, step: 0.05, unit: 'cm' },
+    { key: 'material', label: 'Material', kind: 'select', options: materialOptions },
+    { key: 'lid', label: 'Lid on', kind: 'bool' },
+    { key: 'burst', label: 'Latches hold up to (over the air)', kind: 'number', min: 0, max: 1000, step: 5, unit: 'kPa' },
+    { key: 'color', label: 'Colour', kind: 'color' },
+  ],
+  defaults: { w: 20, h: 16, d: 14, t: 0.5, material: 'acrylic', lid: true, burst: 40, color: '#cfe6f5' },
+  build: (p) => {
+    const w = p.w, h = p.h, d = p.d, t = Math.max(0.3, p.t);
+    const H = h + t; // the box without its lid: floor and walls
+    const dens = MATERIALS[p.material].density;
+    const fr = frictionOf(p.material);
+    const box = (hx: number, hy: number, hz: number, x: number, y: number, z: number) => ({ shape: { kind: 'box' as const, hx, hy, hz }, pos: [x, y, z] as [number, number, number], friction: fr });
+    // (body frame: the box's middle, its floor's underside at -H/2)
+    const yF = -H / 2 + t / 2, yW = -H / 2 + t + h / 2;
+    const colliders = [
+      box(w / 2 + t, t / 2, d / 2 + t, 0, yF, 0),
+      box(t / 2, h / 2, d / 2 + t, -(w / 2 + t / 2), yW, 0), box(t / 2, h / 2, d / 2 + t, w / 2 + t / 2, yW, 0),
+      box(w / 2, h / 2, t / 2, 0, yW, -(d / 2 + t / 2)), box(w / 2, h / 2, t / 2, 0, yW, d / 2 + t / 2),
+    ];
+    const look = new THREE.Group();
+    for (const c of colliders) look.add(boxMesh(c.shape.hx * 2, c.shape.hy * 2, c.shape.hz * 2, p.color, ...c.pos));
+    clearIf(look, p.material);
+    // the edges, so the clear box can be seen
+    const edges = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(w + 2 * t, H, d + 2 * t)), new THREE.LineBasicMaterial({ color: 0x9fb7c8, transparent: true, opacity: 0.6 }));
+    look.add(edges);
+    // the pressure gauge on the front: a dial, 0 to 3 atmospheres (the needle turns while it runs)
+    const R = Math.min(1.6, h / 6, w / 6);
+    const gauge = new THREE.Group();
+    gauge.position.set(w / 2 - R - 0.6, yW + h / 2 - R - 0.6, d / 2 + t + 0.15);
+    const face = mesh(new THREE.CylinderGeometry(R, R, 0.3, 32), '#f4f4ee');
+    face.rotation.x = Math.PI / 2;
+    const rim = mesh(new THREE.TorusGeometry(R, 0.18, 8, 32), '#5b6068');
+    rim.position.z = 0.1;
+    const ticks = new THREE.Group();
+    for (let i = 0; i <= 6; i++) {
+      const a = (-135 + i * 45) * (Math.PI / 180);
+      const tk = boxMesh(0.08, R * 0.22, 0.05, i === 2 ? '#2a6b2a' : '#222', Math.sin(a) * R * 0.78, Math.cos(a) * R * 0.78, 0.17);
+      tk.rotation.z = -a;
+      ticks.add(tk);
+    }
+    const needle = new THREE.Group();
+    needle.name = 'gaugeNeedle';
+    const nm = boxMesh(0.1, R * 0.8, 0.05, '#c62828', 0, R * 0.38, 0);
+    needle.add(nm);
+    needle.position.z = 0.22;
+    needle.rotation.z = (135 - 2 * 45) * (Math.PI / 180) * 1; // (1 atmosphere: no more than the air)
+    gauge.add(face, rim, ticks, needle, cylMesh(0.15, 0.1, '#222', 0, 0, 0.25));
+    (gauge.children[4] as THREE.Mesh).rotation.x = Math.PI / 2;
+    look.add(gauge);
+    const vol = 2 * ((w + 2 * t) * (d + 2 * t) * t / 2) + 2 * (t * h * (d + 2 * t)) + 2 * (w * h * t);
+    const bodies: PartBuild['bodies'] = [{ name: 'body', pos: [0, H / 2, 0], mass: vol * dens, colliders, visual: look }];
+    const seat: [number, number, number] = [0, H / 2 + t / 2 + 0.01, 0];
+    if (p.lid) {
+      const lw = w + 2 * t, ld = d + 2 * t;
+      const lidLook = clearIf(group(boxMesh(lw, t, ld, p.color), boxMesh(Math.min(4, w / 3), 0.8, 1.2, '#5b6068', 0, t / 2 + 0.4, 0)), p.material);
+      lidLook.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(lw, t, ld)), new THREE.LineBasicMaterial({ color: 0x9fb7c8, transparent: true, opacity: 0.6 })));
+      // (and a lip underneath that sits just inside the walls, so it can't slide off)
+      bodies.push({
+        name: 'lid', pos: [0, H + t / 2 + 0.01, 0], mass: lw * ld * t * dens + 15,
+        colliders: [box(lw / 2, t / 2, ld / 2, 0, 0, 0), box(w / 2 - 0.15, 0.25, d / 2 - 0.15, 0, -t / 2 - 0.25, 0), box(Math.min(4, w / 3) / 2, 0.4, 0.6, 0, t / 2 + 0.4, 0)],
+        visual: lidLook,
+      });
+    }
+    return steely({
+      bodies, joints: [],
+      chamber: { body: 'body', lid: p.lid ? 'lid' : undefined, seat, centre: [0, -H / 2 + t + h / 2, 0], half: [w / 2, h / 2, d / 2], burst: p.burst },
+    }, p.material);
+  },
+};
+
 const water: PartType = {
   id: 'water',
   name: 'Water (or any material)',
@@ -231,7 +312,7 @@ const water: PartType = {
   swatch: '#2a7fd4',
   params: [
     { key: 'material', label: 'Material', kind: 'select', options: materialChoices },
-    { key: 'temp', label: 'Starts at', kind: 'number', min: -60, max: 2500, step: 1, unit: 'C' },
+    { key: 'temp', label: 'Starts at', kind: 'number', min: -200, max: 2500, step: 1, unit: 'C' },
     { key: 'form', label: 'Below its melting point', kind: 'select', options: [{ value: 'piece', label: 'One solid piece (an ingot, an ice cube)' }, { value: 'powder', label: 'A powder or grains (sand, filings)' }] },
     { key: 'shape', label: 'Shape', kind: 'select', options: [{ value: 'round', label: 'Round' }, { value: 'box', label: 'Square' }] },
     { key: 'w', label: 'Width (round: across)', kind: 'number', min: 0.5, max: 100, step: 0.1, unit: 'cm' },
@@ -512,7 +593,7 @@ const protoBoard: PartType = {
   }),
 };
 
-export const PARTS: PartType[] = [block, plate, rod, ball, cup, water, ...HEAT_PARTS(MATERIALS, materialOptions), ...MAGNETS, wheel, caster, sg90, mg996, ttMotor, ...POWER, protoBoard, ...ELECTRONICS];
+export const PARTS: PartType[] = [block, plate, rod, ball, cup, chamber, water, ...HEAT_PARTS(MATERIALS, materialOptions), ...MAGNETS, wheel, caster, sg90, mg996, ttMotor, ...POWER, protoBoard, ...ELECTRONICS];
 export const PART_BY_ID = new Map(PARTS.map((p) => [p.id, p]));
 /** Add part types made elsewhere (the example kit, imported boards); a type already there is replaced. */
 export function registerParts(types: PartType[]) {

@@ -261,6 +261,11 @@ export interface PartBuild {
   heater?: import('../heat').HeaterDef;
   /** what it is made of, for heat (heat.ts PART_HEAT), when not its "material" param */
   heatAs?: string;
+  /** a box that holds gas (fluidGas.ts): its inside (centre and half sizes in `body`'s frame); sealed
+   *  while `lid` sits on its seat (`seat`: the lid's centre in `body`'s frame); latches that hold the
+   *  lid down until the gas inside pushes harder than `burst` kPa over the air's pressure (0: the lid
+   *  only rests there, held by its weight) */
+  chamber?: { body: string; lid?: string; seat?: V3; centre: V3; half: V3; burst: number };
 }
 
 export interface PartType {

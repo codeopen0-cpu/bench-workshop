@@ -27,6 +27,11 @@ import brassFoundry from './brass-foundry.bench?raw';
 import kettle from './kettle.bench?raw';
 import liquidLayers from './liquid-layers.bench?raw';
 import glassFurnace from './glass-furnace.bench?raw';
+import dryIceBox from './dry-ice-box.bench?raw';
+import ammoniaSmoke from './ammonia-smoke.bench?raw';
+import iodineCrystals from './iodine-crystals.bench?raw';
+import liquidNitrogen from './liquid-nitrogen.bench?raw';
+import bakingSoda from './baking-soda-vinegar.bench?raw';
 
 const FILES: Record<string, string> = {
   'obstacle-rover.ino': obstacleIno, 'esp32-web-switch.ino': espSwitchIno, 'wifi-rover.ino': wifiRoverIno, 'servo-arm.ino': servoArmIno, 'micropython-servo.py': mpyServoPy,
@@ -59,4 +64,9 @@ export const EXAMPLES: { name: string; description: string; text: string }[] = [
   { name: 'Boiling water (heat)', description: 'A steel pot of water on a hot plate at 400 C. Press Run: the water at the bottom gets to 100 C first and boils into steam, and the pot boils dry in about six minutes (36 seconds here: heat runs 10x faster on this bench). Turn on Heat view in the Water menu (P) to see how hot each drop is.', text: kettle },
   { name: 'Oil, water and mercury', description: 'A glass with cooking oil at the bottom, water on it and mercury on top, the wrong way up. Press Run: the heavy mercury sinks through, the light oil rises, and in a couple of seconds they lie in order of how dense they are. They stay apart. Pour in more with the hand (Water menu, P: pick what it pours).', text: liquidLayers },
   { name: 'Glass from sand (heat)', description: 'Sand, soda ash and lime in a crucible in a furnace at 1400 C. Press Run: the soda ash melts and the sand and lime dissolve into it, making soda-lime glass, the stuff of bottles and windows (the Water menu, P, shows it changing). Grab the crucible with the hand and pour the glass into the mould. Heat runs 30x faster on this bench.', text: glassFurnace },
+  { name: 'Dry ice in a sealed box (gas)', description: 'A lump of dry ice falls into warm water inside a clear box with its lid latched shut. Press Run: it fizzes into a cold fog, the carbon dioxide fills the box, the gauge climbs, and at 25 kPa over the air outside the latches give and the lid pops off. Select the box in the run panel to read its pressure.', text: dryIceBox },
+  { name: 'White smoke from two liquids (gas)', description: 'Strong ammonia in one dish and hydrochloric acid in the other, in a closed box. Neither fume can be seen, but where they meet in the air they make ammonium chloride: a white smoke that hangs in the middle and settles as a white dust on the walls. Press Run and watch the middle of the box.', text: ammoniaSmoke },
+  { name: 'Iodine crystals (heat, gas)', description: 'Dark iodine in a dish on a hot plate, in a clear box. Press Run: violet vapour comes off it long before it melts, fills the box, and grows back into dark crystals on the cool walls and lid. Heat runs 30x faster here.', text: iodineCrystals },
+  { name: 'Liquid nitrogen (gas)', description: 'A thin cup of liquid nitrogen at -196 C. Press Run: on the warm cup it rides a film of its own gas and boils gently; once the cup is cold it boils hard. Its gas is cold and heavy and pours out over the rim in a low fog. Grab the cup with the hand and pour it on the steel block.', text: liquidNitrogen },
+  { name: 'Baking soda and vinegar (gas)', description: 'A spoon of baking soda drops into vinegar, in a sealed box. Press Run: it fizzes as the acid turns it into sodium acetate, water and carbon dioxide, and the gauge shows the gas filling the box (about 2 g of it, from 5 percent vinegar). Water menu (P) lists what there is.', text: bakingSoda },
 ];

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { boxMesh, cylMesh, group, mesh } from './geo';
 import type { ColliderDef, PartType } from './types';
-import { libraryMaterials, MIXTURES, SUBSTANCES, type Mixture, type Substance } from '../materials';
+import { libraryMaterials, MIXTURES, SUBSTANCES, type Mixture, type Reaction, type Substance } from '../materials';
 
 /** what the Water part can be made of (libraries add to this list: lib/store.ts) */
 export const materialChoices: { value: string; label: string; color: string; lib?: string }[] = [
@@ -12,14 +12,15 @@ export const materialChoices: { value: string; label: string; color: string; lib
 ];
 
 /** a library's materials into the app (checked already: lib/format.ts materialsProblem) */
-export function addLibraryMaterials(libId: string, m: { substances?: any[]; mixtures?: any[] }) {
+export function addLibraryMaterials(libId: string, m: { substances?: any[]; mixtures?: any[]; reactions?: any[] }) {
   removeLibraryMaterials(libId);
   const subs = (m.substances ?? []).map((x: any) => ({ color: '#9a9a9a', ...x })) as Substance[];
   const mixes = (m.mixtures ?? []).map((x: any) => ({ color: '#9a9a9a', ...x })) as Mixture[];
-  libraryMaterials.set(libId, { subs, mixes });
+  const reactions = (m.reactions ?? []) as Reaction[];
+  libraryMaterials.set(libId, { subs, mixes, reactions });
   for (const x of [...subs, ...mixes])
     materialChoices.push({ value: x.id, label: `${x.label}${x.note ? `: ${x.note}` : ''} (${libId})`, color: (x as any).powderColor ?? (x as any).solidColor ?? x.color, lib: libId });
-  console.info(`[materials] ${libId}: ${subs.length} substances, ${mixes.length} mixtures added (${[...subs, ...mixes].map((x) => x.id).join(', ')})`);
+  console.info(`[materials] ${libId}: ${subs.length} substances, ${mixes.length} mixtures${reactions.length ? `, ${reactions.length} reactions` : ''} added (${[...subs, ...mixes, ...reactions].map((x) => x.id).join(', ')})`);
 }
 export function removeLibraryMaterials(libId: string) {
   if (!libraryMaterials.delete(libId)) return;

@@ -12,7 +12,7 @@ import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { FluidSurface } from './fluidSurface';
 import type { HeatSim } from './heat';
-import { AIR_T, glow, heatInto, HEAT_MELTED, SIGMA, type MaterialTable } from './materials';
+import { AIR_T, glow, heatInto, HEAT_BOILED, HEAT_MELTED, SIGMA, type MaterialTable } from './materials';
 
 type R = typeof RAPIER_NS;
 type RigidBody = RAPIER_NS.RigidBody;
@@ -391,6 +391,8 @@ export class ClumpSet {
     private log: (msg: string, level?: 'info' | 'warn' | 'bad') => void,
     /** a cell that melted comes off as a drop (false: there is no room for one) */
     private spawn: (x: number, y: number, z: number, vx: number, vy: number, vz: number, kind: number, T: number, m: number, comp: Float32Array) => boolean,
+    /** a cell that turned straight to gas (dry ice) goes into the air as gas */
+    private vapour: (x: number, y: number, z: number, kind: number, T: number, m: number) => void = () => {},
   ) {}
 
   /** a piece's hottest cell, C (room temperature: not a piece) */
@@ -456,6 +458,14 @@ export class ClumpSet {
         c.Q[i] = 0;
         if (q === 0) continue;
         const ev = heatInto(K[c.kind[i]], c.T, c.f, c.b, i, c.m[i], q);
+        if (ev === HEAT_BOILED) {
+          // (turned straight to gas: it leaves the piece as gas)
+          c.worldOf(i, v, vel);
+          this.vapour(v.x, v.y, v.z, c.kind[i], c.T[i], c.m[i]);
+          c.remove(i);
+          this.stat.meltedOff++;
+          continue;
+        }
         if (ev === HEAT_MELTED || c.f[i] >= 1) {
           // (melted: it comes off as a drop of what it is)
           c.worldOf(i, v, vel);

@@ -29,7 +29,8 @@ import { FluidSurface, lookMaterial } from './fluidSurface';
 import { Spray, Steam } from './fluidSpray';
 import { ClumpSet, heatColour, type CellIn } from './fluidClumps';
 import type { HeatSim } from './heat';
-import { AIR_T, glow, heatInto, HEAT_BOILED, HEAT_FROZE, HEAT_MELTED, materialTable, MaterialTable, SIGMA, viscPull, viscosityAt, type Kind } from './materials';
+import { AIR_T, glow, heatInto, HEAT_BOILED, HEAT_FROZE, HEAT_MELTED, materialTable, MaterialTable, SIGMA, vapourPressure, viscPull, viscosityAt, type Kind } from './materials';
+import { GasSim, P0, type Chamber, type GasHost } from './fluidGas';
 
 type R = typeof RAPIER_NS;
 type Collider = RAPIER_NS.Collider;
@@ -137,9 +138,15 @@ const H_AIR = 0.001; // W/cm2/K
 /** how well heat passes between a drop and a part it touches, W/cm2/K: a liquid wets it (boiling,
  *  far better: the bubbles stir it), a frozen drop rests on it, a grain of powder barely touches */
 const H_WET = 0.05, H_BOILING = 0.4, H_FROZEN = 0.03, H_GRAIN = 0.008;
+/** K above its boiling point: a surface this much hotter holds the liquid off on a film of its gas
+ *  (the Leidenfrost effect), which lets through only H_FILM W/cm2/K */
+const LEIDENFROST = 100, H_FILM = 0.015;
 /** how fast drops of one group run together (a share of their difference, per second), and how fast a
  *  grain dissolves into a liquid (a share of it a second): salt into water, copper into molten zinc */
 const MIX_RATE = 1.2, DISSOLVE_SAME = 0.06, DISSOLVE_INTO = 0.25;
+/** evaporation: g per cm2 per s when the air over it holds none of it and its vapour pressure is a
+ *  whole atmosphere (hot water just under boiling loses about a gram a minute from a mug) */
+const EVAP = 0.0012;
 
 export class FluidSim {
   readonly size: number;
@@ -236,6 +243,10 @@ export class FluidSim {
   /** the fine droplets it throws off where it hits hard */
   readonly spray: Spray;
   readonly steam: Steam;
+  /** what boils and evaporates off: gas in the air (fluidGas.ts) */
+  readonly gas: GasSim;
+  /** the sealed boxes (sim.ts fills this in from the Chamber parts) */
+  chambers: Chamber[] = [];
   /** solid pieces: castings, ice, blocks put in before the run */
   readonly clumps: ClumpSet;
   /** heat in the parts (hot plates, furnaces, moulds), if the run has any */
@@ -246,7 +257,7 @@ export class FluidSim {
   private vPre: Float64Array;
   private runRoot: THREE.Group;
   // what it did (for the log)
-  private stat = { ms: 0, steps: 0, pushes: 0, lost: 0, poured: 0, capTold: false, lastLog: 0, maxSpeed: 0, kicks: 0, melted: 0, froze: 0, boiled: 0, boiledG: 0, mixed: 0, dissolved: 0, merged: 0, split: 0, pieces: 0, torn: 0, sorted: 0, drained: 0 };
+  private stat = { ms: 0, steps: 0, pushes: 0, lost: 0, poured: 0, capTold: false, lastLog: 0, maxSpeed: 0, kicks: 0, melted: 0, froze: 0, boiled: 0, boiledG: 0, mixed: 0, dissolved: 0, merged: 0, split: 0, pieces: 0, torn: 0, sorted: 0, drained: 0, evapG: 0, reacted: 0, gasMs: 0, film: 0 };
   time = 0;
   /** solver passes each water step */
   iters = ITERS;
@@ -366,7 +377,10 @@ export class FluidSim {
     this.runRoot.add(this.spray.points);
     this.steam = new Steam(this.size);
     this.runRoot.add(this.steam.points);
-    this.clumps = new ClumpSet(R, world, runRoot, this.table, this.size, log, (x, y, z, vx, vy, vz, kind, T, m, comp) => this.spawnFrom(x, y, z, vx, vy, vz, kind, T, m, comp));
+    this.gas = new GasSim(this.gasHost(), this.size);
+    this.runRoot.add(this.gas.points);
+    this.clumps = new ClumpSet(R, world, runRoot, this.table, this.size, log, (x, y, z, vx, vy, vz, kind, T, m, comp) => this.spawnFrom(x, y, z, vx, vy, vz, kind, T, m, comp),
+      (x, y, z, kind, T, m) => this.gas.add(x, y, z, this.gasKind(kind), T, m));
   }
 
   /** stuff placed before the run: filled once the physics has taken its first step (the parts are
@@ -507,11 +521,66 @@ export class FluidSim {
     return (this.phase[i] === POWDER ? K.bulk : K.liquid) * this.vol;
   }
 
+  /** the gas's view of the drops and parts */
+  private gasHost(): GasHost {
+    const self = this;
+    return {
+      kinds: () => self.table.kinds,
+      reactions: () => self.table.reactions,
+      probe(px, py, pz, out) {
+        let best = Infinity;
+        const test = (oi: number) => {
+          const o = self.obs[oi];
+          if (px < o.lo[0] - 0.5 || px > o.hi[0] + 0.5 || py < o.lo[1] - 0.5 || py > o.hi[1] + 0.5 || pz < o.lo[2] - 0.5 || pz > o.hi[2] + 0.5) return;
+          const d = self.sdf(o, px, py, pz);
+          if (d < best) { best = d; out.nx = self.nx; out.ny = self.ny; out.nz = self.nz; out.rb = o.body >= 0 ? self.bodies[o.body].rb : null; }
+        };
+        const list = self.grid.get(self.cellKey(px, py, pz));
+        if (list) for (let q = 0; q < list.length; q++) test(list[q]);
+        for (let q = 0; q < self.global.length; q++) test(self.global[q]);
+        return best;
+      },
+      inLiquid: (px, py, pz) => self.n > 0 && self.nearWater(px, py, pz),
+      partT(rb) {
+        if (!rb) return AIR_T;
+        if (self.clumps.byBody.has(rb.handle)) return self.clumps.tempOfBody(rb);
+        return self.heat ? self.heat.tempOf(rb) : AIR_T;
+      },
+      addDrop: (px, py, pz, kind, T, mass) => self.add(px, py, pz, 0, -2, 0, kind, T, T > self.table.kinds[kind].melt ? LIQUID : FROZEN, mass),
+      dropMass(kind, T) {
+        const k = self.table.kinds[kind];
+        return (T > k.melt ? k.liquid : k.solid) * self.vol;
+      },
+      heatSpeed: () => self.heat?.speed ?? 1,
+      chambers: () => self.chambers,
+      hasBody: (rb) => self.world.bodies.contains(rb.handle),
+      kindOf(id) {
+        const i = self.table.subIndex(id);
+        return i >= 0 ? i : self.table.mixes.some((m) => m.id === id) ? self.table.kindById(id) : -1;
+      },
+      heatPart(rb, J) {
+        if (self.heat && !self.clumps.byBody.has(rb.handle)) self.heat.addHeat(rb, J);
+      },
+    };
+  }
+  /** the gas a kind of drop gives off: what boils out of a mix first, else itself */
+  private gasKind(kind: number) {
+    const k = this.table.kinds[kind];
+    return k.volatile >= 0 ? k.volatile : kind;
+  }
+  /** the gas alone (no drops left): the parts near it, then its step */
+  private gasStep(dt: number) {
+    const b = this.gas.bounds();
+    if (b) this.gather(b[0], b[1], b[2], b[3], b[4], b[5], dt);
+    this.gas.step(dt, this.world.gravity);
+  }
+
   clear() {
     const had = this.n;
     this.n = 0;
     this.spray.clear();
     this.steam.clear();
+    this.gas.clear();
     this.fills = [];
     this.groups = [];
     for (const s of this.surfaces.values()) s.update(this.x, null, 0, this.colA, this.gloA);
@@ -545,11 +614,20 @@ export class FluidSim {
     const pieces = this.clumps.clumps.length;
     // (no liquid left: the steam and fumes already in the air still rise and fade, rather than
     // hanging still where they were when the last drop froze or boiled away)
-    if (!this.n && !this.emitters.size && !this.fills.length && !pieces) { if (this.steam.n) this.steam.step(dt); return; }
+    const gas = this.gas.n > 0 || this.gas.deposits.size > 0;
+    if (!this.n && !this.emitters.size && !this.fills.length && !pieces) {
+      if (this.steam.n) this.steam.step(dt);
+      if (gas) this.gasStep(dt);
+      if (gas && this.time - this.stat.lastLog >= 5) this.report();
+      return;
+    }
     const t0 = performance.now();
     if (this.fills.length) this.fillBlocks();
     if (this.n || this.emitters.size) this.step(dt);
-    else if (this.steam.n) this.steam.step(dt); // (all of it solid now: its steam still rises away)
+    else {
+      if (this.steam.n) this.steam.step(dt); // (all of it solid now: its steam still rises away)
+      if (gas) this.gasStep(dt);
+    }
     if (pieces) this.clumps.step(dt * (this.heat?.speed ?? 1), this.heat, this.time);
     this.waterSteps++;
     this.stat.ms += performance.now() - t0;
@@ -576,6 +654,15 @@ export class FluidSim {
       cs.made = 0; cs.meltedOff = 0; cs.split = 0;
       this.steam.made = 0;
     }
+    // the gas: how much, where it went, the sealed boxes' pressures
+    const gs = this.gas.stat;
+    if (this.gas.n || this.gas.deposits.size || gs.made || s.evapG || s.reacted) {
+      const g = this.gas.summary();
+      console.info(`[gas] t=${this.time.toFixed(1)} s: ${this.gas.n} parcels (${(s.gasMs / Math.max(1, s.steps)).toFixed(2)} ms a water step); ${g.map((r) => `${r.label} (${r.as}) ${r.grams.toFixed(2)} g at ${Math.round(r.T)} C`).join('; ') || 'none left'}; in the last 5 s: ${gs.made} parcels made, ${s.evapG.toFixed(2)} g evaporated, ${gs.condensed} times it condensed on parts, ${gs.dripped} drips, ${gs.reacted} gas reactions, ${s.reacted.toFixed(2)} reaction units in drops, ${gs.gone} spread away in the room${gs.vented ? `, ${gs.vented} let out of a box` : ''}${s.film ? `; ${s.film} drop-touches rode a film of gas (Leidenfrost) on a surface far above its boiling point` : ''}`);
+      for (const c of this.chambers) console.info(`[gas] ${c.name}: ${(c.pressure / 1000).toFixed(1)} kPa (${(c.pressure / P0).toFixed(2)} atm), gas at ${Math.round(c.gasT)} C, ${c.sealed ? 'sealed' : 'open'}; in it: ${[...c.grams].map(([l, gr]) => `${l} ${gr.toFixed(2)} g`).join(', ') || 'only air'}`);
+      gs.made = 0; gs.condensed = 0; gs.dripped = 0; gs.reacted = 0; gs.gone = 0; gs.vented = 0;
+    }
+    s.evapG = 0; s.reacted = 0; s.gasMs = 0; s.film = 0;
     this.surfStat.ms = 0; this.surfStat.count = 0;
     s.ms = 0; s.steps = 0; s.pushes = 0; s.lost = 0; s.poured = 0; s.maxSpeed = 0; s.kicks = 0;
     s.melted = 0; s.froze = 0; s.boiled = 0; s.boiledG = 0; s.mixed = 0; s.dissolved = 0; s.merged = 0; s.split = 0; s.pieces = 0; s.torn = 0; s.sorted = 0;
@@ -595,6 +682,12 @@ export class FluidSim {
       r.grams += this.m[i]; r.mL += this.m[i] / (ph === POWDER ? k.bulk : ph === FROZEN ? k.solid : k.liquid);
       r.tMin = Math.min(r.tMin, this.T[i]); r.tMax = Math.max(r.tMax, this.T[i]); r.n++;
     }
+    // the gas (its volume at the air's pressure), and the dew and frost it left on parts
+    for (const g of this.gas.summary()) {
+      const k = this.table.kinds.find((x) => x.label === g.label);
+      const mL = g.as === 'gas' && k ? ((g.grams / k.molar) * 8.314 * (g.T + 273.15) / P0) * 1e6 : k ? g.grams / (g.as === 'frost' ? k.solid : k.liquid) : 0;
+      by.set(`${g.label}|${g.as}`, { label: g.label, as: g.as, grams: g.grams, mL, tMin: g.T, tMax: g.T, n: 0 });
+    }
     return [...by.values()].sort((a, b) => b.grams - a.grams);
   }
 
@@ -608,6 +701,7 @@ export class FluidSim {
     if (!n) {
       this.spray.clear();
       if (this.steam.n) this.steam.step(dt);
+      if (this.gas.n || this.gas.deposits.size) this.gasStep(dt);
       return;
     }
     const x = this.x, v = this.v, p = this.p, vPre = this.vPre;
@@ -620,6 +714,8 @@ export class FluidSim {
       if (!heat && Math.abs(this.T[i] - AIR_T) > 0.5) heat = true;
     }
     if (!heat && this.heat) heat = this.heatTouching();
+    // (something that evaporates at room temperature: strong ammonia, dry ice, liquid nitrogen)
+    if (!heat) heat = this.anyVolatile();
     this.anySolid = solid; this.anyMix = mix; this.anyHeat = heat || this.anyHeat;
     // 1. fall (and warm liquid rises: it is a little lighter than the liquid round it), and where each
     //    drop would go
@@ -665,6 +761,12 @@ export class FluidSim {
     if (sb) {
       lox = Math.min(lox, sb[0]); loy = Math.min(loy, sb[1]); loz = Math.min(loz, sb[2]);
       hix = Math.max(hix, sb[3]); hiy = Math.max(hiy, sb[4]); hiz = Math.max(hiz, sb[5]);
+    }
+    // (and near the gas)
+    const gb = this.gas.bounds();
+    if (gb) {
+      lox = Math.min(lox, gb[0]); loy = Math.min(loy, gb[1]); loz = Math.min(loz, gb[2]);
+      hix = Math.max(hix, gb[3]); hiy = Math.max(hiy, gb[4]); hiz = Math.max(hiz, gb[5]);
     }
     // 2. the parts near the drops, and which of them each drop might meet
     this.gather(lox, loy, loz, hix, hiy, hiz, dt);
@@ -717,7 +819,7 @@ export class FluidSim {
     const sp = this.heat?.speed ?? 1;
     if (heat) this.heatStep(dt, dt * sp);
     // 7. mixing: drops of one group running together, grains dissolving (every few steps: slow anyway)
-    if ((mix || solid) && this.stepCount % (this.stepsPer * 4) === 0) this.mixStep(dt * 4 * sp);
+    if ((mix || solid || this.mayReact()) && this.stepCount % (this.stepsPer * 4) === 0) this.mixStep(dt * 4 * sp);
     // 8. two liquids, the lighter under the heavier: they change places (oil comes up through water)
     if (mix && this.stepCount % (this.stepsPer * 2) === 0) this.sortLayers(dt * 2, heat);
     if (this.steam.n || heat) this.steam.step(dt);
@@ -731,6 +833,12 @@ export class FluidSim {
     // 8. frozen lumps that have frozen right through become solid pieces
     if (solid && this.stepCount % (this.stepsPer * 6) === 0) this.lumpsToPieces();
     this.compact();
+    // 9. the gas: drifts, condenses, reacts, fills the sealed boxes
+    if (this.gas.n || this.gas.deposits.size) {
+      const tg = performance.now();
+      this.gas.step(dt, g);
+      this.stat.gasMs += performance.now() - tg;
+    }
     // 9. the pushes the parts got, to give them over the next physics steps
     for (const b of this.bodies) {
       if (!b.free) continue;
@@ -806,7 +914,7 @@ export class FluidSim {
     this.bo[i] = 0;
     // (a liquid can't be hotter than it boils, nor a solid hotter than it melts)
     if (phase === LIQUID) this.T[i] = Math.min(T, K.boil);
-    else this.T[i] = Math.min(T, K.melt);
+    else this.T[i] = Math.min(T, K.melt, K.boil);
     this.m[i] = mass ?? (phase === POWDER ? K.bulk : phase === FROZEN ? K.solid : K.liquid) * this.vol;
     if (comp) this.comp.set(comp.subarray(0, E), i * E);
     else this.comp.set(K.comp.subarray(0, E), i * E);
@@ -830,8 +938,9 @@ export class FluidSim {
   private asMade(material: string | undefined, T: number, form: 'auto' | 'piece' | 'powder') {
     const kind = this.table.kindById(material ?? 'water');
     const K = this.table.kinds[kind];
-    const liquid = T > K.melt;
-    return { kind, K, phase: liquid ? LIQUID : form === 'piece' ? -1 : POWDER, T: liquid ? Math.min(T, K.boil) : Math.min(T, K.melt) };
+    // (dry ice is never a liquid here: it turns straight to gas)
+    const liquid = T > K.melt && K.boil > K.melt;
+    return { kind, K, phase: liquid ? LIQUID : form === 'piece' ? -1 : POWDER, T: liquid ? Math.min(T, K.boil) : Math.min(T, K.melt, K.boil) };
   }
 
   /** the streams: the pouring hand, and parts' nozzles and pump outlets. Each comes out of a disc
@@ -1699,7 +1808,11 @@ export class FluidSim {
         if (j <= i) continue;
         const pj = phase[j];
         const kcj = pj === POWDER ? kj.k * 0.15 : kj.k;
-        const kk = (2 * kci * kcj) / Math.max(1e-12, kci + kcj);
+        let kk = (2 * kci * kcj) / Math.max(1e-12, kci + kcj);
+        // (something that turns to gas below the liquid's temperature, in it: the gas it gives off
+        //  stirs the liquid hard against it, so heat comes far faster than through still contact:
+        //  dry ice in water, liquid nitrogen poured on a warm one)
+        if ((ki.boil < T[j] - 20 || kj.boil < T[i] - 20) && Math.min(ki.boil, kj.boil) < 0) kk *= 6;
         const Cj = m[j] * (pj === LIQUID ? kj.cLiquid : kj.cSolid);
         const Cr = (Ci * Cj) / (Ci + Cj);
         const r = Math.sqrt(r2);
@@ -1728,13 +1841,23 @@ export class FluidSim {
         if (bi < 0 || seenB.indexOf(bi) >= 0) continue;
         seenB.push(bi);
         const rb = this.bodies[bi].rb;
-        const hc = ph === POWDER ? H_GRAIN : ph === FROZEN ? H_FROZEN : this.bo[i] > 0 || T[i] >= k.boil - 1 ? H_BOILING : H_WET;
         const cl = this.clumps.cellNear(rb, x[i3], x[i3 + 1], x[i3 + 2]);
+        // (a surface far hotter than the liquid boils: it rides on a film of its own gas that keeps
+        //  most of the heat out - liquid nitrogen skating over a warm cup, water dancing on a red-hot
+        //  pan - until the surface has cooled near its boiling point, then it boils hard)
+        const Ts = cl ? cl[0].T[cl[1]] : heat ? heat.tempOf(rb) : T[i];
+        const film = ph === LIQUID && Ts - k.boil > LEIDENFROST;
+        if (film) this.stat.film++;
+        const hc = ph === POWDER ? H_GRAIN : ph === FROZEN ? H_FROZEN : film ? H_FILM : this.bo[i] > 0 || T[i] >= k.boil - 1 ? H_BOILING : H_WET;
         if (cl) {
           // a solid piece: with the cell of it the drop touches
           const [c, ci] = cl;
-          const Cc = c.m[ci] * K[c.kind[ci]].cSolid, Cr = (C * Cc) / (C + Cc);
-          const q = Math.min(0.2, (hc * d * d * h) / Cr) * Cr * (c.T[ci] - T[i]);
+          const kc = K[c.kind[ci]];
+          const Cc = c.m[ci] * kc.cSolid, Cr = (C * Cc) / (C + Cc);
+          // (a lump that turns to gas well below the liquid's temperature - dry ice in water - stirs
+          //  the liquid hard against itself with its gas, as the drops of it do (the pairs above))
+          const stirred = ph === LIQUID && kc.boil < 0 && kc.boil < T[i] - 20 ? 4 : 1;
+          const q = Math.min(0.2, (hc * stirred * d * d * h) / Cr) * Cr * (c.T[ci] - T[i]);
           dQ[i] += q;
           c.Q[ci] -= q;
           continue;
@@ -1750,6 +1873,7 @@ export class FluidSim {
       // wall beside it: more of it open)
       const cover = this.nc[i] + 8 * touching;
       const open = Math.max(0, Math.min(1, (28 - cover) / 14));
+      if (!this.kill[i]) dQ[i] -= this.evaporate(i, h);
       if (open > 0) {
         const z = heat?.zoneAt(x[i3], x[i3 + 1], x[i3 + 2]);
         const amb = z ? z.T : AIR_T, Tk = T[i] + 273.15, Ta = amb + 273.15;
@@ -1783,19 +1907,175 @@ export class FluidSim {
         const i3 = i * 3;
         const rnd = this.rnd();
         this.v[i3] += (rnd - 0.5) * 12; this.v[i3 + 1] += this.rnd() * 14; this.v[i3 + 2] += (this.rnd() - 0.5) * 12;
-        if (this.nc[i] < 24 && this.rnd() < 0.08 + 40 * (this.bo[i] - wasBoiling)) {
+        if (this.nc[i] < 24 && this.steamRises(k) && this.rnd() < 0.08 + 40 * (this.bo[i] - wasBoiling)) {
           const lk = k.look === 'metal' ? 0.85 : 0.97;
           this.steam.puff(x[i3], x[i3 + 1] + this.rad, x[i3 + 2], 25, lk, lk, lk);
         }
       }
+      // (what has boiled so far goes off as gas now, not only once the whole drop has: a boiling
+      //  drop gets lighter as it goes, and a sealed box fills as it boils)
+      if (!this.kill[i] && ev !== HEAT_BOILED && this.bo[i] >= 0.02 && this.bo[i] > wasBoiling) this.boilPart(i);
     }
     void dt;
+  }
+  /** the share of a drop that has boiled (bo) leaves it as gas; the rest keeps boiling */
+  private boilPart(i: number) {
+    const K = this.table.kinds, E = this.table.count, k = K[this.kind[i]], share = this.bo[i];
+    const i3 = i * 3;
+    let gone: number;
+    if (k.volatile >= 0) {
+      const c = this.comp.subarray(i * E, i * E + E);
+      gone = this.m[i] * c[k.volatile] * share;
+      c[k.volatile] *= 1 - share;
+      let s = 0;
+      for (let e = 0; e < E; e++) s += c[e];
+      for (let e = 0; e < E; e++) c[e] /= Math.max(1e-9, s);
+      this.m[i] -= gone;
+      this.bo[i] = 1e-7;
+      this.gas.add(this.x[i3], this.x[i3 + 1] + this.rad * 0.5, this.x[i3 + 2], k.volatile, k.boil, gone, this.v[i3], this.v[i3 + 1], this.v[i3 + 2]);
+      this.reclassify(i);
+    } else {
+      gone = this.m[i] * share;
+      this.m[i] -= gone;
+      this.bo[i] = 1e-7;
+      // (the last of it: all gone)
+      if (this.m[i] < 0.15 * this.nominal(i)) { gone += this.m[i]; this.m[i] = 0; this.kill[i] = 1; this.stat.boiled++; }
+      this.gas.add(this.x[i3], this.x[i3 + 1] + this.rad * 0.5, this.x[i3 + 2], this.kind[i], k.boil, gone, this.v[i3], this.v[i3 + 1], this.v[i3 + 2]);
+    }
+    this.stat.boiledG += gone;
   }
   private seenBodies: number[] = [];
   private seed = 12345;
   private rnd() {
     this.seed = (this.seed * 16807) % 2147483647;
     return (this.seed - 1) / 2147483646;
+  }
+
+  /** Evaporation (and a solid's sublimation) from a drop's open surface (cm2) over h seconds of
+   *  heat: by how much more of it the air could hold there (its vapour pressure, less what is
+   *  already there). Returns the heat that took (J), which the drop loses. */
+  private evaporate(i: number, h: number) {
+    const k = this.table.kinds[this.kind[i]], T = this.T[i];
+    // (boiling is heatInto's: this is below it)
+    if (this.bo[i] > 0 || T >= k.boil) return 0;
+    const vp = vapourPressure(k, T);
+    if (vp < 0.03 * P0) return 0;
+    const i3 = i * 3, gk = this.gasKind(this.kind[i]);
+    // (its open top: no drop sitting above it)
+    const d = this.size, base = i * MAXN, y = this.x[i3 + 1];
+    let above = 0;
+    for (let q = 0; q < this.nc[i]; q++) {
+      const j = this.nb[base + q], j3 = j * 3;
+      const dy = this.x[j3 + 1] - y;
+      if (dy > 0.3 * d && (this.x[j3] - this.x[i3]) ** 2 + (this.x[j3 + 2] - this.x[i3 + 2]) ** 2 < d * d) above++;
+    }
+    const area = d * d * Math.max(0, 1 - above * 0.5);
+    if (area <= 0) return 0;
+    const here = this.gas.pressureAt(this.x[i3], this.x[i3 + 1], this.x[i3 + 2], gk);
+    if (here >= vp) return 0;
+    const E = this.table.count;
+    // (what can go: all of it, or of a mix only what boils out of it)
+    const can = k.volatile >= 0 ? this.m[i] * this.comp[i * E + k.volatile] : this.m[i];
+    let dm = Math.min(0.25 * can, EVAP * ((vp - here) / P0) * area * h);
+    if (!(dm > 1e-12)) return 0;
+    const L = this.phase[i] === LIQUID ? k.vapor : k.fusion + k.vapor;
+    if (k.volatile >= 0) {
+      const c = this.comp.subarray(i * E, i * E + E);
+      const m0 = this.m[i];
+      c[k.volatile] = Math.max(0, c[k.volatile] - dm / m0);
+      let s = 0;
+      for (let e = 0; e < E; e++) s += c[e];
+      for (let e = 0; e < E; e++) c[e] /= Math.max(1e-9, s);
+      this.m[i] = m0 - dm;
+      this.changed[i] = 1;
+    } else {
+      this.m[i] -= dm;
+      // (the last of it: all gone)
+      if (this.m[i] < 0.15 * this.nominal(i)) { dm += this.m[i]; this.m[i] = 0; this.kill[i] = 1; }
+    }
+    this.gas.add(this.x[i3], this.x[i3 + 1] + this.rad, this.x[i3 + 2], gk, T, dm);
+    this.stat.evapG += dm;
+    return dm * L;
+  }
+
+  /** is there a drop of something that evaporates fast at room temperature? */
+  private volatileKinds = new Map<number, boolean>();
+  private anyVolatile() {
+    for (let i = 0; i < this.n; i++) {
+      let v = this.volatileKinds.get(this.kind[i]);
+      if (v === undefined) {
+        v = vapourPressure(this.table.kinds[this.kind[i]], AIR_T) > 0.03 * P0;
+        this.volatileKinds.set(this.kind[i], v);
+      }
+      if (v) return true;
+    }
+    return false;
+  }
+  /** is there a drop whose mix can react in it (baking soda in vinegar)? */
+  private rxKinds = new Map<number, boolean>();
+  private mayReact() {
+    const R = this.table.reactions;
+    if (!R.length) return false;
+    for (let i = 0; i < this.n; i++) {
+      const kind = this.kind[i];
+      let can = this.rxKinds.get(kind);
+      if (can === undefined) {
+        const c = this.table.kinds[kind].comp;
+        can = R.some((r) => r.where === 'liquid' && Object.keys(r.from).every((id) => { const e = this.table.subIndex(id); return e >= 0 && c[e] > 0; }));
+        this.rxKinds.set(kind, can);
+      }
+      if (can) return true;
+    }
+    return false;
+  }
+  /** reactions inside drops (all its reactants in one liquid drop): what comes out stays in the drop,
+   *  or, if it is a gas there, comes off as bubbles */
+  private reactInDrops(h: number) {
+    const R = this.table.reactions.filter((r) => r.where === 'liquid');
+    if (!R.length) return;
+    const E = this.table.count, K = this.table.kinds, comp = this.comp, m = this.m;
+    for (let i = 0; i < this.n; i++) {
+      if (this.kill[i] || this.phase[i] !== LIQUID) continue;
+      for (const r of R) {
+        let units = Infinity;
+        for (const [id, g] of Object.entries(r.from)) {
+          const e = this.table.subIndex(id);
+          units = Math.min(units, (comp[i * E + e] * m[i]) / g);
+        }
+        if (!(units > 1e-7) || (r.minT !== undefined && this.T[i] < r.minT)) continue;
+        const u = units * Math.min(1, r.rate * h);
+        // grams of each substance in the drop, changed by the reaction
+        const g = new Float64Array(E);
+        for (let e = 0; e < E; e++) g[e] = comp[i * E + e] * m[i];
+        let total = 0;
+        for (const [id, w] of Object.entries(r.from)) { g[this.table.subIndex(id)] -= u * w; total += u * w; }
+        const i3 = i * 3;
+        for (const [id, w] of Object.entries(r.to)) {
+          const e = this.table.subIndex(id);
+          // (a gas at this temperature: it bubbles out)
+          if (K[e].boil < this.T[i]) this.gas.add(this.x[i3], this.x[i3 + 1], this.x[i3 + 2], e, this.T[i], u * w);
+          else g[e] += u * w;
+        }
+        let s = 0;
+        for (let e = 0; e < E; e++) { g[e] = Math.max(0, g[e]); s += g[e]; }
+        if (s <= 1e-9) { this.kill[i] = 1; break; }
+        for (let e = 0; e < E; e++) comp[i * E + e] = g[e] / s;
+        // (the heat it gives off, or takes in: fizzing vinegar cools a little)
+        this.T[i] += (r.heat * total) / Math.max(1e-9, s * K[this.kind[i]].cLiquid);
+        m[i] = s;
+        this.changed[i] = 1;
+        this.stat.reacted += u;
+        if (m[i] < 0.15 * this.nominal(i)) this.kill[i] = 1;
+      }
+    }
+  }
+
+  /** whether what boils off it rises as a steam cloud: its gas, just boiled, lighter than the air
+   *  (water's steam, a metal's fume). A cold gas such as liquid nitrogen's is heavier: no rising
+   *  puffs, its gas (fluidGas) pours down instead. */
+  private steamRises(k: Kind) {
+    const g = k.volatile >= 0 ? this.table.kinds[k.volatile] ?? k : k;
+    return (g.molar / 29) * ((AIR_T + 273.15) / (g.boil + 273.15)) < 1;
   }
 
   /** a drop that has boiled off: gone (as steam), or, if what boils is only part of it (the water of
@@ -1805,15 +2085,17 @@ export class FluidSim {
     const i3 = i * 3;
     this.stat.boiled++;
     const lk = k.look === 'metal' ? 0.85 : 0.97;
-    this.steam.puff(this.x[i3], this.x[i3 + 1] + this.rad, this.x[i3 + 2], 30, lk, lk, lk);
+    if (this.steamRises(k)) this.steam.puff(this.x[i3], this.x[i3 + 1] + this.rad, this.x[i3 + 2], 30, lk, lk, lk);
     if (k.volatile < 0) {
       this.stat.boiledG += this.m[i];
+      this.gas.add(this.x[i3], this.x[i3 + 1] + this.rad * 0.5, this.x[i3 + 2], this.kind[i], k.boil, this.m[i], this.v[i3], this.v[i3 + 1], this.v[i3 + 2]);
       this.kill[i] = 1;
       return;
     }
     const c = this.comp.subarray(i * E, i * E + E);
     const share = c[k.volatile];
     this.stat.boiledG += this.m[i] * share;
+    this.gas.add(this.x[i3], this.x[i3 + 1] + this.rad * 0.5, this.x[i3 + 2], k.volatile, k.boil, this.m[i] * share, this.v[i3], this.v[i3 + 1], this.v[i3 + 2]);
     c[k.volatile] = 0;
     let s = 0;
     for (let e = 0; e < E; e++) s += c[e];
@@ -1969,6 +2251,7 @@ export class FluidSim {
         }
       }
     }
+    this.reactInDrops(h);
     // what each changed drop is now
     for (let i = 0; i < n; i++) {
       if (!ch[i]) continue;
@@ -2033,6 +2316,7 @@ export class FluidSim {
     const n = this.n;
     this.spray.sync();
     this.steam.sync();
+    this.gas.sync();
     this.clumps.heatView = this.heatView;
     this.clumps.sync();
     if (!n && !this.surfaces.size && !this.grains) return;
@@ -2128,6 +2412,7 @@ export class FluidSim {
   dispose() {
     this.spray.dispose();
     this.steam.dispose();
+    this.gas.dispose();
     for (const s of this.surfaces.values()) s.dispose();
     this.surfaces.clear();
     if (this.grains) {

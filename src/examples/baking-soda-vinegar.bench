@@ -1,0 +1,119 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Baking soda and vinegar",
+ "parts": [
+  {
+   "uid": "box",
+   "type": "chamber",
+   "name": "Sealed chamber",
+   "params": {
+    "w": 20,
+    "h": 22,
+    "d": 20,
+    "t": 0.5,
+    "material": "acrylic",
+    "lid": true,
+    "burst": 30,
+    "color": "#cfe6f5"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "cup",
+   "type": "cup",
+   "name": "Glass",
+   "params": {
+    "dia": 7,
+    "h": 10,
+    "t": 0.2,
+    "material": "glass",
+    "color": "#dfe9f2"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0.52,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "vinegar",
+   "type": "water",
+   "name": "Vinegar",
+   "params": {
+    "material": "vinegar",
+    "temp": 20,
+    "shape": "round",
+    "w": 6,
+    "h": 3,
+    "d": 6
+   },
+   "parent": {
+    "uid": "cup",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -4.78,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "soda",
+   "type": "water",
+   "name": "Baking soda",
+   "params": {
+    "material": "bicarb",
+    "temp": 20,
+    "shape": "round",
+    "w": 3,
+    "h": 1.5,
+    "d": 3,
+    "form": "powder"
+   },
+   "parent": {
+    "uid": "cup",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    1.2000000000000002,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": [],
+ "heatTime": 1
+}

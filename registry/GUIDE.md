@@ -383,6 +383,39 @@ and float on each other by density (oil on water). A mixture is what drops becom
 are made of falls in those ranges (bronze from copper and tin). The checker blocks values out of
 physical range and ids that clash with the app's own.
 
+### Gases and reactions (app 0.20.0 and newer)
+
+These need `"needsApp": "0.20.0"`. What boils, evaporates or sublimes off a liquid or solid becomes
+gas: it rises or sinks by how heavy it is next to the air, condenses as dew or crystals on anything
+cold, and fills the Sealed chamber part (pressure from the ideal gas law). A substance can say how
+its gas behaves:
+
+- `"molar"`: g/mol (1-2000). It sets how heavy the gas is (air is 29: steam rises, carbon dioxide
+  sinks) and how much pressure a gram of it makes. Without it, 50.
+- `"gasColor"` and `"gasAlpha"` (0-1): a gas that can be seen (iodine is `"#8a2be2"`, 0.45). One
+  whose vapour pressure is tiny (a smoke, like ammonium chloride's) shows as white specks if
+  `gasColor` is white.
+- `"fogCold": true`: its cold gas fogs the air's water (dry ice, liquid nitrogen).
+
+A mixture can have `"typical"`: the share of its main part it is made at when picked from the list
+(hydrochloric acid at 0.37), so it is made at that strength rather than in the middle of its range.
+
+**Reactions** (up to 16) go in `materials.reactions`:
+
+```json
+"reactions": [
+  { "id": "ammonium-chloride-smoke", "label": "Ammonia + hydrogen chloride: white smoke", "where": "gas",
+    "from": { "ammonia": 17.03, "hcl": 36.46 }, "to": { "nh4cl": 53.49 }, "rate": 6, "heat": 3300 }
+]
+```
+
+`where` is `"gas"` (two gases where they meet in the air, within 3 cm: exactly two in `from`) or
+`"liquid"` (in one drop that has them all dissolved in it; products that are gases at its temperature
+bubble out). `from` and `to` are grams per unit of reaction (their molar masses work), and what comes
+out must weigh what goes in. `rate` is the share a second of what could react (0.001-100); `heat` is
+J given off per gram reacted (negative: it cools, as baking soda in vinegar does); `minT` (C) is
+optional, the temperature it needs. Every substance named must be the app's or this library's.
+
 ## 4. The Arduino library: sketch/*.js
 
 People will program your part with the library they'd use on real hardware, so give them the same

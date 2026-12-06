@@ -56,6 +56,32 @@ export interface Substance {
   friction?: number;
   /** a short note on what it is (shown in the menus) */
   note?: string;
+  /** g/mol: how heavy its gas is next to air (29): steam rises, carbon dioxide sinks */
+  molar?: number;
+  /** its gas's colour, and how thick it looks (0 clear .. 1): iodine violet, chlorine green. None:
+   *  a clear gas, seen only where it fogs */
+  gasColor?: string;
+  gasAlpha?: number;
+  /** so cold as a gas that the air's own water fogs round it (liquid nitrogen, dry ice) */
+  fogCold?: boolean;
+}
+
+/** What two substances make where they meet. `where`: 'gas' two gases in the air (ammonia and
+ *  hydrogen chloride: smoke), 'liquid' both in one drop (baking soda in vinegar: fizz). Amounts are grams per
+ *  "unit" (their molar masses), so what goes in weighs what comes out. */
+export interface Reaction {
+  id: string;
+  label: string;
+  where: 'gas' | 'liquid';
+  from: Record<string, number>;
+  to: Record<string, number>;
+  /** how fast, per second (share of what could react) */
+  rate: number;
+  /** heat given off, J per g of what reacts (taken in: below 0) */
+  heat: number;
+  /** it only starts this hot (C) */
+  minT?: number;
+  note?: string;
 }
 
 /** a named mixture: a range of mixes of substances, with its own numbers */
@@ -65,6 +91,8 @@ export interface Mixture {
   group?: string;
   /** what it is made of: each substance's share by mass, [least, most] (others: 2 % in all at most) */
   of: Record<string, [number, number]>;
+  /** the mix a Water part or the hand makes of it (default: the middle of each range) */
+  typical?: Record<string, number>;
   /** its melting (and boiling) point: a number, or by one substance's share: [[share, deg C], ...] */
   melt: number | Curve;
   boil?: number | Curve;
@@ -97,90 +125,156 @@ export type Look = 'water' | 'oil' | 'metal' | 'glass' | 'mercury' | 'honey' | '
 /** The substances built in. (Sources: CRC Handbook values, rounded.) */
 export const SUBSTANCES: Substance[] = [
   {
-    id: 'water', label: 'Water', group: 'water', solid: 0.917, liquid: 1.0, melt: 0, fusion: 334, boil: 100, vapor: 2257,
+    id: 'water', molar: 18.02, label: 'Water', group: 'water', solid: 0.917, liquid: 1.0, melt: 0, fusion: 334, boil: 100, vapor: 2257,
     cSolid: 2.05, cLiquid: 4.18, k: 0.006, visc: 0.0018, viscFall: 0.35, color: '#1d6fc4', solidColor: '#cfe8f7', look: 'water',
     emissivity: 0.95, cohesion: 0.04, expansion: 0.0004, note: 'freezes at 0 C, boils at 100 C',
   },
   {
-    id: 'oil', label: 'Cooking oil', group: 'oil', solid: 0.93, liquid: 0.92, melt: -10, fusion: 120, boil: 300, vapor: 250,
+    id: 'oil', molar: 880, label: 'Cooking oil', group: 'oil', solid: 0.93, liquid: 0.92, melt: -10, fusion: 120, boil: 300, vapor: 250,
     cSolid: 1.7, cLiquid: 2.0, k: 0.0017, visc: 0.06, viscFall: 0.45, color: '#d9b43a', look: 'oil', emissivity: 0.9, cohesion: 0.03,
     expansion: 0.0007, note: 'floats on water and does not mix with it',
   },
   {
-    id: 'honey', label: 'Honey', group: 'water', solid: 1.45, liquid: 1.42, melt: -40, fusion: 50, boil: 140, vapor: 2257,
+    id: 'honey', molar: 18.02, label: 'Honey', group: 'water', solid: 1.45, liquid: 1.42, melt: -40, fusion: 50, boil: 140, vapor: 2257,
     cSolid: 2.0, cLiquid: 2.5, k: 0.005, visc: 10, viscFall: 0.9, color: '#c98a16', look: 'honey', emissivity: 0.9, cohesion: 0.05,
     expansion: 0.0005, note: 'thick: ten thousand times thicker than water; mixes into water',
   },
   {
-    id: 'mercury', label: 'Mercury', group: 'metal', solid: 14.18, liquid: 13.53, melt: -38.8, fusion: 11.4, boil: 356.7, vapor: 295,
+    id: 'mercury', molar: 200.6, label: 'Mercury', group: 'metal', solid: 14.18, liquid: 13.53, melt: -38.8, fusion: 11.4, boil: 356.7, vapor: 295,
     cSolid: 0.135, cLiquid: 0.14, k: 0.083, visc: 0.0015, color: '#c8ccd2', look: 'mercury', emissivity: 0.1, cohesion: 0.2,
     expansion: 0.00018, note: 'a metal that is liquid at room temperature; steel floats on it',
   },
   {
-    id: 'copper', label: 'Copper', group: 'metal', solid: 8.96, liquid: 8.02, bulk: 4.5, melt: 1085, fusion: 205, boil: 2562, vapor: 4730,
+    id: 'copper', molar: 63.55, label: 'Copper', group: 'metal', solid: 8.96, liquid: 8.02, bulk: 4.5, melt: 1085, fusion: 205, boil: 2562, vapor: 4730,
     cSolid: 0.385, cLiquid: 0.495, k: 4.0, visc: 0.004, color: '#d9733a', solidColor: '#b87333', look: 'metal', emissivity: 0.15,
     cohesion: 0.12, expansion: 0.0001, friction: 0.55, note: 'melts at 1085 C',
   },
   {
-    id: 'zinc', label: 'Zinc', group: 'metal', solid: 7.14, liquid: 6.57, bulk: 3.5, melt: 419.5, fusion: 112, boil: 907, vapor: 1763,
+    id: 'zinc', molar: 65.38, label: 'Zinc', group: 'metal', solid: 7.14, liquid: 6.57, bulk: 3.5, melt: 419.5, fusion: 112, boil: 907, vapor: 1763,
     cSolid: 0.388, cLiquid: 0.48, k: 1.16, visc: 0.0035, color: '#b9c0c6', solidColor: '#a8b0b6', look: 'metal', emissivity: 0.1,
     cohesion: 0.1, expansion: 0.00015, friction: 0.55, note: 'melts at 420 C and boils at 907 C: below copper\'s melting point',
   },
   {
-    id: 'tin', label: 'Tin', group: 'metal', solid: 7.29, liquid: 6.99, bulk: 3.8, melt: 231.9, fusion: 59.2, boil: 2602, vapor: 2490,
+    id: 'tin', molar: 118.7, label: 'Tin', group: 'metal', solid: 7.29, liquid: 6.99, bulk: 3.8, melt: 231.9, fusion: 59.2, boil: 2602, vapor: 2490,
     cSolid: 0.228, cLiquid: 0.25, k: 0.67, visc: 0.0019, color: '#d4d8dc', solidColor: '#c4c8cc', look: 'metal', emissivity: 0.1,
     cohesion: 0.1, expansion: 0.0001, friction: 0.55, note: 'melts at 232 C',
   },
   {
-    id: 'lead', label: 'Lead', group: 'metal', solid: 11.34, liquid: 10.66, bulk: 6, melt: 327.5, fusion: 23, boil: 1749, vapor: 866,
+    id: 'lead', molar: 207.2, label: 'Lead', group: 'metal', solid: 11.34, liquid: 10.66, bulk: 6, melt: 327.5, fusion: 23, boil: 1749, vapor: 866,
     cSolid: 0.129, cLiquid: 0.142, k: 0.35, visc: 0.0026, color: '#9aa0a8', solidColor: '#7d838b', look: 'metal', emissivity: 0.1,
     cohesion: 0.1, expansion: 0.00012, friction: 0.6, note: 'melts at 328 C; poisonous',
   },
   {
-    id: 'aluminium', label: 'Aluminium', group: 'metal', solid: 2.70, liquid: 2.375, bulk: 1.4, melt: 660.3, fusion: 397, boil: 2470, vapor: 10900,
+    id: 'aluminium', molar: 26.98, label: 'Aluminium', group: 'metal', solid: 2.70, liquid: 2.375, bulk: 1.4, melt: 660.3, fusion: 397, boil: 2470, vapor: 10900,
     cSolid: 0.897, cLiquid: 1.18, k: 2.37, visc: 0.0013, color: '#e2e5e8', solidColor: '#c9ced3', look: 'metal', emissivity: 0.1,
     cohesion: 0.1, expansion: 0.00012, friction: 0.55, note: 'melts at 660 C',
   },
   {
-    id: 'iron', label: 'Iron', group: 'metal', solid: 7.87, liquid: 6.98, bulk: 3.2, melt: 1538, fusion: 247, boil: 2862, vapor: 6090,
+    id: 'iron', molar: 55.85, label: 'Iron', group: 'metal', solid: 7.87, liquid: 6.98, bulk: 3.2, melt: 1538, fusion: 247, boil: 2862, vapor: 6090,
     cSolid: 0.449, cLiquid: 0.82, k: 0.80, visc: 0.0055, color: '#bfc3c8', solidColor: '#6e7278', look: 'metal', emissivity: 0.35,
     cohesion: 0.12, expansion: 0.0001, friction: 0.6, note: 'melts at 1538 C; a little carbon makes it steel',
   },
   {
-    id: 'gold', label: 'Gold', group: 'metal', solid: 19.3, liquid: 17.31, bulk: 9, melt: 1064, fusion: 64.5, boil: 2970, vapor: 1645,
+    id: 'gold', molar: 197, label: 'Gold', group: 'metal', solid: 19.3, liquid: 17.31, bulk: 9, melt: 1064, fusion: 64.5, boil: 2970, vapor: 1645,
     cSolid: 0.129, cLiquid: 0.149, k: 3.18, visc: 0.005, color: '#ffcf4a', solidColor: '#d4af37', look: 'metal', emissivity: 0.05,
     cohesion: 0.12, expansion: 0.0001, friction: 0.55, note: 'melts at 1064 C',
   },
   {
-    id: 'silver', label: 'Silver', group: 'metal', solid: 10.49, liquid: 9.32, bulk: 5, melt: 961.8, fusion: 105, boil: 2162, vapor: 2390,
+    id: 'silver', molar: 107.9, label: 'Silver', group: 'metal', solid: 10.49, liquid: 9.32, bulk: 5, melt: 961.8, fusion: 105, boil: 2162, vapor: 2390,
     cSolid: 0.235, cLiquid: 0.31, k: 4.29, visc: 0.0039, color: '#e8eaec', solidColor: '#c0c0c0', look: 'metal', emissivity: 0.05,
     cohesion: 0.12, expansion: 0.0001, friction: 0.55, note: 'melts at 962 C',
   },
   {
-    id: 'carbon', label: 'Charcoal (carbon)', group: 'carbon', solid: 2.0, liquid: 1.8, bulk: 0.5, melt: 3550, fusion: 8000, boil: 4000, vapor: 30000,
+    id: 'carbon', molar: 12.01, label: 'Charcoal (carbon)', group: 'carbon', solid: 2.0, liquid: 1.8, bulk: 0.5, melt: 3550, fusion: 8000, boil: 4000, vapor: 30000,
     cSolid: 0.71, cLiquid: 0.71, k: 0.01, visc: 1, color: '#222222', powderColor: '#26221f', look: 'matte', emissivity: 0.95,
     friction: 0.7, dissolvesIn: ['metal'], maxIn: 0.05, note: 'does not melt; dissolves into molten iron, making steel or cast iron',
   },
   {
-    id: 'sand', label: 'Sand (silica)', group: 'silicate', solid: 2.65, liquid: 2.2, bulk: 1.6, melt: 1713, fusion: 156, boil: 2950, vapor: 11800,
+    id: 'sand', molar: 60.08, label: 'Sand (silica)', group: 'silicate', solid: 2.65, liquid: 2.2, bulk: 1.6, melt: 1713, fusion: 156, boil: 2950, vapor: 11800,
     cSolid: 0.74, cLiquid: 1.4, k: 0.014, visc: 3e5, viscFall: 0.5, color: '#fff2c8', solidColor: '#e8f2f0', powderColor: '#d8c08a',
     look: 'glass', emissivity: 0.9, cohesion: 0.06, friction: 0.65,
     note: 'melts at 1713 C into a glass so thick it barely flows; soda ash and lime make it melt far cooler',
   },
   {
-    id: 'soda', label: 'Soda ash', group: 'silicate', solid: 2.54, liquid: 1.97, bulk: 1.0, melt: 851, fusion: 316, boil: 1600, vapor: 3000,
+    id: 'soda', molar: 106, label: 'Soda ash', group: 'silicate', solid: 2.54, liquid: 1.97, bulk: 1.0, melt: 851, fusion: 316, boil: 1600, vapor: 3000,
     cSolid: 1.04, cLiquid: 1.6, k: 0.01, visc: 0.004, color: '#f4f4ee', powderColor: '#f2f2ec', look: 'glass', emissivity: 0.9,
     friction: 0.6, dissolvesIn: ['silicate'], note: 'sodium carbonate: melts at 851 C and dissolves sand, the start of glass',
   },
   {
-    id: 'lime', label: 'Lime', group: 'silicate', solid: 3.34, liquid: 2.9, bulk: 1.0, melt: 2613, fusion: 900, boil: 2850, vapor: 6000,
+    id: 'lime', molar: 56.08, label: 'Lime', group: 'silicate', solid: 3.34, liquid: 2.9, bulk: 1.0, melt: 2613, fusion: 900, boil: 2850, vapor: 6000,
     cSolid: 0.75, cLiquid: 1.0, k: 0.02, visc: 0.01, color: '#ffffff', powderColor: '#f6f4ef', look: 'matte', emissivity: 0.9,
     friction: 0.6, dissolvesIn: ['silicate'], note: 'calcium oxide: makes glass hard and keeps water from dissolving it',
   },
   {
-    id: 'salt', label: 'Salt', group: 'salt', solid: 2.16, liquid: 1.55, bulk: 1.2, melt: 801, fusion: 482, boil: 1465, vapor: 2900,
+    id: 'salt', molar: 58.44, label: 'Salt', group: 'salt', solid: 2.16, liquid: 1.55, bulk: 1.2, melt: 801, fusion: 482, boil: 1465, vapor: 2900,
     cSolid: 0.88, cLiquid: 1.1, k: 0.06, visc: 0.0015, color: '#f4f6f8', powderColor: '#f4f4f4', look: 'matte', emissivity: 0.9,
     friction: 0.6, dissolvesIn: ['water'], maxIn: 0.265, note: 'dissolves in water (a third of its weight at most); left behind when the water boils off',
+  },
+  // --- things that are gases, or turn to gas easily (for the sealed chamber and gas experiments)
+  {
+    // (below 5 atmospheres it never melts: at -78.5 C it turns straight from a solid to a gas)
+    id: 'co2', molar: 44.01, label: 'Carbon dioxide (dry ice)', group: 'co2', solid: 1.56, liquid: 1.1, bulk: 0.9, melt: -56.6, fusion: 196, boil: -78.5, vapor: 375,
+    cSolid: 0.85, cLiquid: 2.0, k: 0.006, visc: 0.0001, color: '#e8eef2', solidColor: '#eef3f6', powderColor: '#eef3f6', look: 'matte', emissivity: 0.9,
+    friction: 0.6, fogCold: true, note: 'dry ice: at -78.5 C it turns straight into gas, heavier than air (it pours and pools); the cold fogs the air',
+  },
+  {
+    id: 'nitrogen', molar: 28.01, label: 'Nitrogen', group: 'cryo', solid: 1.03, liquid: 0.807, melt: -210, fusion: 25.7, boil: -195.8, vapor: 199,
+    cSolid: 1.5, cLiquid: 2.04, k: 0.0014, visc: 0.00016, color: '#dfe9f0', solidColor: '#f0f4f6', look: 'water', emissivity: 0.9, cohesion: 0.01,
+    fogCold: true, note: 'boils at -196 C: on anything at room temperature it boils hard, and its cold gas fogs the air and pours down',
+  },
+  {
+    id: 'iodine', molar: 253.8, label: 'Iodine', group: 'iodine', solid: 4.93, liquid: 3.96, bulk: 2.5, melt: 113.7, fusion: 62, boil: 184.3, vapor: 164,
+    cSolid: 0.214, cLiquid: 0.32, k: 0.0045, visc: 0.002, color: '#4a1240', solidColor: '#3a3440', powderColor: '#45404c', look: 'metal', emissivity: 0.8,
+    friction: 0.6, gasColor: '#8a2be2', gasAlpha: 0.45,
+    note: 'dark grey crystals that give off a violet gas when warmed, well before they melt (114 C); the gas grows crystals again on anything cold',
+  },
+  {
+    id: 'ammonia', molar: 17.03, label: 'Ammonia', group: 'water', solid: 0.82, liquid: 0.68, melt: -77.7, fusion: 332, boil: -33.3, vapor: 1371,
+    cSolid: 2.1, cLiquid: 4.7, k: 0.005, visc: 0.00026, color: '#e6f0f6', solidColor: '#f2f6f8', look: 'water', emissivity: 0.9, cohesion: 0.03,
+    note: 'a gas at room temperature, lighter than air, that dissolves in water (household ammonia); with hydrogen chloride it makes white smoke',
+  },
+  {
+    id: 'hcl', molar: 36.46, label: 'Hydrogen chloride', group: 'water', solid: 1.5, liquid: 1.19, melt: -114.2, fusion: 55, boil: -85.1, vapor: 443,
+    cSolid: 0.8, cLiquid: 1.6, k: 0.004, visc: 0.0004, color: '#eef4ee', solidColor: '#f4f6f4', look: 'water', emissivity: 0.9, cohesion: 0.03,
+    note: 'a gas a little heavier than air; dissolved in water it is hydrochloric acid, which fumes',
+  },
+  {
+    // (it doesn't melt at normal pressure: at 338 C it turns to gas, coming apart into ammonia and
+    //  hydrogen chloride, which join again as smoke when they cool)
+    id: 'nh4cl', molar: 53.49, label: 'Ammonium chloride', group: 'salt', solid: 1.53, liquid: 1.4, bulk: 0.8, melt: 520, fusion: 300, boil: 338, vapor: 3000,
+    cSolid: 1.6, cLiquid: 1.6, k: 0.006, visc: 0.002, color: '#f8f8f8', powderColor: '#f6f6f6', look: 'matte', emissivity: 0.9, friction: 0.6,
+    dissolvesIn: ['water'], maxIn: 0.27, gasColor: '#f4f4f4', gasAlpha: 0.55,
+    note: 'a white salt; made as a white smoke where ammonia and hydrogen chloride meet',
+  },
+  {
+    id: 'acetic', molar: 60.05, label: 'Acetic acid', group: 'water', solid: 1.27, liquid: 1.05, melt: 16.6, fusion: 192, boil: 118, vapor: 395,
+    cSolid: 1.5, cLiquid: 2.05, k: 0.0018, visc: 0.0012, color: '#f2f2e6', solidColor: '#f6f6f0', look: 'water', emissivity: 0.9, cohesion: 0.03,
+    note: 'the acid in vinegar (vinegar is about 5 % of it in water); fizzes with baking soda',
+  },
+  {
+    id: 'bicarb', molar: 84.01, label: 'Baking soda', group: 'salt', solid: 2.2, liquid: 1.8, bulk: 1.0, melt: 1000, fusion: 300, boil: 1500, vapor: 2000,
+    cSolid: 1.0, cLiquid: 1.2, k: 0.006, visc: 0.002, color: '#fbfbfb', powderColor: '#fafafa', look: 'matte', emissivity: 0.9, friction: 0.6,
+    dissolvesIn: ['water'], maxIn: 0.09, note: 'sodium bicarbonate: in vinegar (or any acid) it fizzes, giving off carbon dioxide',
+  },
+  {
+    id: 'acetate', molar: 82.03, label: 'Sodium acetate', group: 'salt', solid: 1.53, liquid: 1.45, bulk: 0.9, melt: 324, fusion: 200, boil: 881, vapor: 1500,
+    cSolid: 1.2, cLiquid: 1.6, k: 0.006, visc: 0.002, color: '#f6f6f6', powderColor: '#f4f4f4', look: 'matte', emissivity: 0.9, friction: 0.6,
+    dissolvesIn: ['water'], maxIn: 0.55, note: 'what is left in the water after baking soda and vinegar fizz',
+  },
+];
+
+/** The reactions built in. */
+export const REACTIONS: Reaction[] = [
+  {
+    id: 'ammonium-chloride-smoke', label: 'Ammonia + hydrogen chloride: white smoke', where: 'gas',
+    from: { ammonia: 17.03, hcl: 36.46 }, to: { nh4cl: 53.49 }, rate: 6, heat: 3300,
+    note: 'NH3 + HCl -> NH4Cl, a fine white smoke that settles as a white dust',
+  },
+  {
+    id: 'baking-soda-vinegar', label: 'Baking soda + acetic acid: fizz', where: 'liquid',
+    // (NaHCO3 + CH3COOH -> CH3COONa + H2O + CO2: 84 + 60 = 82 + 18 + 44)
+    from: { bicarb: 84.01, acetic: 60.05 }, to: { acetate: 82.03, water: 18.02, co2: 44.01 }, rate: 1.5, heat: -130,
+    note: 'NaHCO3 + CH3COOH -> CH3COONa + H2O + CO2 (the carbon dioxide comes off as bubbles)',
   },
 ];
 
@@ -249,6 +343,25 @@ export const MIXTURES: Mixture[] = [
     boil: { by: 'salt', at: [[0, 100], [0.035, 100.6], [0.1, 102], [0.265, 108.5], [0.5, 110]] }, volatile: 'water',
     liquid: 1.0, color: '#2a78c4', solidColor: '#d8ecf6', look: 'water', emissivity: 0.95, cohesion: 0.04, note: 'water with salt in it',
   },
+  {
+    id: 'vinegar', label: 'Vinegar', group: 'water', of: { water: [0.8, 0.999], acetic: [0.001, 0.2] }, typical: { water: 0.95, acetic: 0.05 },
+    melt: { by: 'acetic', at: [[0.001, 0], [0.2, -8]] }, boil: 100.5, volatile: 'water', liquid: 1.01,
+    color: '#e8e2c8', solidColor: '#eef0f0', look: 'water', emissivity: 0.95, cohesion: 0.04, note: 'acetic acid in water (about 5 %)',
+  },
+  {
+    // (household cleaner is 5-10 %, the strong one 25-30 %: that boils at about 38 C and gives off
+    //  ammonia gas at room temperature)
+    id: 'ammonia-water', label: 'Ammonia solution (28 %)', group: 'water', of: { water: [0.65, 0.999], ammonia: [0.001, 0.35] }, typical: { water: 0.72, ammonia: 0.28 },
+    melt: { by: 'ammonia', at: [[0.001, 0], [0.03, -3], [0.3, -40]] }, boil: { by: 'ammonia', at: [[0.001, 100], [0.03, 95], [0.1, 75], [0.2, 50], [0.28, 38], [0.35, 30]] },
+    volatile: 'ammonia', liquid: 0.9, color: '#dde9f2', solidColor: '#eef2f6', look: 'water', emissivity: 0.95, cohesion: 0.04,
+    note: 'ammonia dissolved in water: the strong one (28 %) gives off ammonia gas at room temperature',
+  },
+  {
+    id: 'hydrochloric', label: 'Hydrochloric acid (37 %)', group: 'water', of: { water: [0.6, 0.999], hcl: [0.001, 0.4] }, typical: { water: 0.63, hcl: 0.37 },
+    melt: { by: 'hcl', at: [[0.001, 0], [0.03, -3], [0.2, -25], [0.38, -26]] }, boil: { by: 'hcl', at: [[0.001, 100], [0.03, 102], [0.2, 108], [0.3, 80], [0.37, 52], [0.4, 45]] },
+    volatile: 'hcl', liquid: 1.18, color: '#eef4e8', solidColor: '#f4f6f0', look: 'water', emissivity: 0.95, cohesion: 0.04,
+    note: 'hydrogen chloride in water: the strong one (37 %) fumes, giving off hydrogen chloride gas',
+  },
 ];
 
 // ------------------------------------------------------------------------------------ working them out
@@ -289,6 +402,11 @@ export interface Kind {
   /** a named mixture (or a plain substance) rather than a mix worked out from its parts */
   named: boolean;
   note: string;
+  /** as a gas: g/mol, colour (-1: clear), how thick it looks, fogs the air when cold */
+  molar: number;
+  gasColor: number;
+  gasAlpha: number;
+  fogCold: boolean;
 }
 
 const hex = (s: string | undefined, d: number) => (s && /^#[0-9a-f]{6}$/i.test(s) ? parseInt(s.slice(1), 16) : d);
@@ -317,7 +435,10 @@ export class MaterialTable {
   /** where a library's substance or mixture came from (for the log) */
   from = new Map<string, string>();
 
-  constructor(extra: { subs?: Substance[]; mixes?: Mixture[]; from?: string }[] = []) {
+  /** what reacts with what (built in, and libraries'), whose substances are all in the table */
+  reactions: Reaction[] = [];
+
+  constructor(extra: { subs?: Substance[]; mixes?: Mixture[]; reactions?: Reaction[]; from?: string }[] = []) {
     this.subs = [...SUBSTANCES];
     this.mixes = [...MIXTURES];
     for (const e of extra) {
@@ -326,6 +447,8 @@ export class MaterialTable {
     }
     this.subs.forEach((s, i) => this.index.set(s.id, i));
     for (const s of this.subs) this.groupOf(s.group);
+    for (const r of [...REACTIONS, ...extra.flatMap((e) => e.reactions ?? [])])
+      if (!this.reactions.some((x) => x.id === r.id) && [...Object.keys(r.from), ...Object.keys(r.to)].every((id) => this.index.has(id))) this.reactions.push(r);
     // every pure substance is a kind, at the index of the substance
     for (let i = 0; i < this.subs.length; i++) {
       const c = new Float32Array(this.subs.length);
@@ -382,6 +505,7 @@ export class MaterialTable {
       friction: s.friction ?? 0.6, dissolvesIn: this.mask(s.dissolvesIn), maxIn: s.maxIn ?? 1, color: hex(s.color, 0x888888),
       solidColor: hex(s.solidColor ?? s.color, 0x888888), powderColor: hex(s.powderColor ?? s.solidColor ?? s.color, 0x888888),
       look: s.look ?? 'matte', named: true, note: s.note ?? '',
+      molar: s.molar ?? 50, gasColor: s.gasColor ? hex(s.gasColor, -1) : -1, gasAlpha: s.gasAlpha ?? 0, fogCold: !!s.fogCold,
     };
   }
 
@@ -414,14 +538,18 @@ export class MaterialTable {
     for (let e = 0; e < E; e++) if (c[e] > 0.001) parts.push([e, c[e]]);
     parts.sort((a, b) => b[1] - a[1]);
     const s0 = this.subs[parts[0][0]];
-    let vS = 0, vL = 0, vB = 0, melt = 0, fus = 0, boil = Infinity, cS = 0, cL = 0, k = 0, lv = 0, em = 0, coh = 0, ex = 0, fr = 0, vap = 0;
+    let vS = 0, vL = 0, vB = 0, melt = 0, fus = 0, boil = Infinity, cS = 0, cL = 0, k = 0, lv = 0, em = 0, coh = 0, ex = 0, fr = 0, vap = 0, mol = 0;
     let vol = -1, volB = Infinity;
+    // (something dissolved in it - baking soda or salt in water, carbon in iron - doesn't lift its
+    //  melting point to its own: a solution freezes a little cooler than what it is dissolved in)
+    const solventG = this.groupOf(s0.group);
     for (const [e, w] of parts) {
       const s = this.subs[e];
+      const dissolved = e !== parts[0][0] && (this.mask(s.dissolvesIn) & (1 << solventG)) !== 0;
       vS += w / s.solid; vL += w / s.liquid; vB += w / (s.bulk ?? s.solid * 0.6);
-      melt += w * s.melt; fus += w * s.fusion; cS += w * s.cSolid; cL += w * s.cLiquid; k += w * s.k;
+      melt += w * (dissolved ? s0.melt - 20 : s.melt); fus += w * s.fusion; cS += w * s.cSolid; cL += w * s.cLiquid; k += w * s.k;
       lv += w * Math.log10(Math.max(1e-4, s.visc)); em += w * s.emissivity; coh += w * (s.cohesion ?? 0.04);
-      ex += w * (s.expansion ?? 0.0002); fr += w * (s.friction ?? 0.6); vap += w * s.vapor;
+      ex += w * (s.expansion ?? 0.0002); fr += w * (s.friction ?? 0.6); vap += w * s.vapor; mol += w / (s.molar ?? 50);
       if (s.boil < boil) boil = s.boil;
       if (s.boil < volB) { volB = s.boil; vol = e; }
     }
@@ -443,6 +571,7 @@ export class MaterialTable {
       friction: fr, dissolvesIn: this.mask(s0.dissolvesIn), maxIn: s0.maxIn ?? 1,
       color: col((s) => s.color), solidColor: col((s) => s.solidColor ?? s.color), powderColor: col((s) => s.powderColor ?? s.solidColor ?? s.color),
       look: s0.look ?? 'matte', named: false, note: 'a mix worked out from its parts',
+      molar: 1 / Math.max(1e-6, mol), gasColor: -1, gasAlpha: 0, fogCold: false,
     };
   }
 
@@ -480,7 +609,7 @@ export class MaterialTable {
     const m = this.mixes.find((x) => x.id === id);
     if (m) {
       const c = new Float32Array(this.subs.length);
-      for (const [sid, [lo, hi]] of Object.entries(m.of)) c[this.index.get(sid)!] = (lo + hi) / 2;
+      for (const [sid, [lo, hi]] of Object.entries(m.of)) c[this.index.get(sid)!] = m.typical?.[sid] ?? (lo + hi) / 2;
       return this.kindOf(c);
     }
     return 0;
@@ -541,6 +670,22 @@ export function heatInto(K: Kind, T: Float32Array, f: Float32Array, b: Float32Ar
     if (fr <= 0) {
       // solid
       const c = K.cSolid;
+      if (boil < melt) {
+        // (it never melts here: at its boiling point it turns straight to gas, taking the heat of
+        //  melting and of boiling together: dry ice)
+        const L = K.fusion + K.vapor;
+        if (bo > 0) {
+          t = boil;
+          const db = q / L;
+          if (bo + db >= 1) { bo = 1; q = 0; ev = HEAT_BOILED; }
+          else if (bo + db <= 0) { q += bo * L; bo = 0; t = boil - 1e-6; }
+          else { bo += db; q = 0; }
+        } else if (q > 0) {
+          const room = Math.max(0, (boil - t) * c);
+          if (q <= room) { t += q / c; q = 0; } else { t = boil; q -= room; bo = 1e-7; }
+        } else { t += q / c; q = 0; }
+        continue;
+      }
       if (q > 0) {
         const room = Math.max(0, (melt - t) * c);
         if (q <= room) { t += q / c; q = 0; } else { t = melt; q -= room; fr = 1e-7; }
@@ -577,10 +722,27 @@ export function heatInto(K: Kind, T: Float32Array, f: Float32Array, b: Float32Ar
 }
 
 /** libraries' materials (lib/store.ts adds and removes them): every run's table has them */
-export const libraryMaterials = new Map<string, { subs: Substance[]; mixes: Mixture[] }>();
+export const libraryMaterials = new Map<string, { subs: Substance[]; mixes: Mixture[]; reactions?: Reaction[] }>();
 /** a run's table of materials: the built-in ones and the installed libraries' */
 export function materialTable() {
-  return new MaterialTable([...libraryMaterials].map(([from, m]) => ({ subs: m.subs, mixes: m.mixes, from })));
+  return new MaterialTable([...libraryMaterials].map(([from, m]) => ({ subs: m.subs, mixes: m.mixes, reactions: m.reactions, from })));
+}
+
+const RGAS = 8.314; // J/mol/K
+const P_AIR = 101325; // Pa
+/** A substance's vapour pressure at T (Pa): how much of it the air over it can hold. From its boiling
+ *  point and heat of boiling (Clausius-Clapeyron); below its melting point, a solid's, with the heats
+ *  of melting and boiling together (sublimation: iodine, dry ice). A mix: its boiling point, with
+ *  what boils out of it. */
+export function vapourPressure(k: Kind, T: number) {
+  if (!(k.molar > 0)) return 0;
+  const TK = Math.max(-270, T) + 273.15, Tb = k.boil + 273.15, Tm = k.melt + 273.15;
+  const cc = (L: number, T0: number, P: number) => P * Math.exp(Math.min(4, ((L * k.molar) / RGAS) * (1 / T0 - 1 / TK)));
+  if (k.boil < k.melt) return cc(k.fusion + k.vapor, Tb, P_AIR);
+  if (T >= k.melt) return cc(k.vapor, Tb, P_AIR);
+  // (a solid: from the liquid's at the melting point down, with the bigger heat)
+  const pm = P_AIR * Math.exp(((k.vapor * k.molar) / RGAS) * (1 / Tb - 1 / Tm));
+  return cc(k.fusion + k.vapor, Tm, pm);
 }
 
 export const AIR_T = 20;
@@ -598,17 +760,19 @@ export function checkMaterial(x: any, kind: 'substance' | 'mixture', known: (id:
   for (const c of ['solidColor', 'powderColor']) if (x[c] !== undefined && !/^#[0-9a-f]{6}$/i.test(x[c])) return `${kind} ${x.id}: ${c} must be #rrggbb`;
   if (x.look !== undefined && !['water', 'oil', 'metal', 'glass', 'mercury', 'honey', 'matte'].includes(x.look)) return `${kind} ${x.id}: look must be water, oil, metal, glass, mercury, honey or matte`;
   if (x.note !== undefined && (typeof x.note !== 'string' || x.note.length > 200)) return `${kind} ${x.id}: note at most 200 characters`;
+  if (x.gasColor !== undefined && !/^#[0-9a-f]{6}$/i.test(x.gasColor)) return `${kind} ${x.id}: gasColor must be #rrggbb`;
+  if (x.fogCold !== undefined && typeof x.fogCold !== 'boolean') return `${kind} ${x.id}: fogCold is true or false`;
   const ranges: [string, number, number][] = [
     ['solid', 0.05, 25], ['liquid', 0.05, 25], ['bulk', 0.05, 25], ['fusion', 0, 10000], ['vapor', 0, 50000],
     ['cSolid', 0.05, 20], ['cLiquid', 0.05, 20], ['k', 0.0001, 5], ['visc', 0.0001, 1e9], ['viscFall', 0, 5], ['emissivity', 0, 1],
-    ['cohesion', 0, 0.3], ['maxIn', 0, 1], ['expansion', 0, 0.01], ['friction', 0, 1.5],
+    ['cohesion', 0, 0.3], ['maxIn', 0, 1], ['expansion', 0, 0.01], ['friction', 0, 1.5], ['molar', 1, 2000], ['gasAlpha', 0, 1],
   ];
   for (const [f, lo, hi] of ranges) if (x[f] !== undefined && !num(x[f], lo, hi)) return `${kind} ${x.id}: ${f} must be a number from ${lo} to ${hi}`;
   const temp = (v: any) => num(v, -273, 5000) || (v && typeof v === 'object' && typeof v.by === 'string' && Array.isArray(v.at) && v.at.length >= 1 && v.at.length <= 16 && v.at.every((p: any) => Array.isArray(p) && num(p[0], 0, 1) && num(p[1], -273, 5000)));
   if (kind === 'substance') {
     if (typeof x.group !== 'string' || !/^[a-z0-9-]{1,24}$/.test(x.group)) return `substance ${x.id}: group must be 1-24 of a-z, 0-9, -`;
     for (const f of ['solid', 'liquid', 'fusion', 'vapor', 'cSolid', 'cLiquid', 'k', 'visc', 'emissivity']) if (x[f] === undefined) return `substance ${x.id}: needs ${f}`;
-    if (!num(x.melt, -273, 5000) || !num(x.boil, -273, 6000) || x.boil <= x.melt) return `substance ${x.id}: melt and boil must be -273 to 5000 C, boil above melt`;
+    if (!num(x.melt, -273, 5000) || !num(x.boil, -273, 6000) || x.boil === x.melt) return `substance ${x.id}: melt and boil must be -273 to 5000 C and not the same (boil below melt: it turns straight to gas, as dry ice does)`;
     if (x.dissolvesIn !== undefined && !(Array.isArray(x.dissolvesIn) && x.dissolvesIn.length <= 4 && x.dissolvesIn.every((g: any) => typeof g === 'string' && g.length <= 24))) return `substance ${x.id}: dissolvesIn is a list of up to 4 groups`;
   } else {
     if (!x.of || typeof x.of !== 'object' || !Object.keys(x.of).length || Object.keys(x.of).length > 6) return `mixture ${x.id}: "of" lists 1-6 substances with [least, most] shares`;
@@ -620,6 +784,32 @@ export function checkMaterial(x: any, kind: 'substance' | 'mixture', known: (id:
     if (x.boil !== undefined && !temp(x.boil)) return `mixture ${x.id}: boil must be a temperature or a curve`;
     if (x.vft !== undefined && !(Array.isArray(x.vft) && x.vft.length === 3 && num(x.vft[0], -10, 10) && num(x.vft[1], 0, 50000) && num(x.vft[2], -273, 2000))) return `mixture ${x.id}: vft is [A, B, C]`;
     if (x.volatile !== undefined && !(typeof x.volatile === 'string' && x.of[x.volatile])) return `mixture ${x.id}: volatile must be one of its substances`;
+    if (x.typical !== undefined && !(x.typical && typeof x.typical === 'object' && Object.entries(x.typical).every(([id, v]) => x.of[id] && num(v, x.of[id][0], x.of[id][1])))) return `mixture ${x.id}: typical gives a share within its range for some of its substances`;
   }
+  return null;
+}
+
+/** A library's reaction: its fields in range, its substances known. Returns what is wrong, or null. */
+export function checkReaction(x: any, known: (id: string) => boolean): string | null {
+  const num = (v: any, lo: number, hi: number) => typeof v === 'number' && isFinite(v) && v >= lo && v <= hi;
+  if (!x || typeof x !== 'object') return 'a reaction must be an object';
+  if (typeof x.id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(x.id)) return 'reaction id must be 1-40 of a-z, 0-9, -';
+  if (typeof x.label !== 'string' || !x.label || x.label.length > 80) return `reaction ${x.id}: label must be 1-80 characters`;
+  if (!['gas', 'liquid'].includes(x.where)) return `reaction ${x.id}: where must be gas or liquid`;
+  for (const side of ['from', 'to']) {
+    const o = x[side];
+    if (!o || typeof o !== 'object' || !Object.keys(o).length || Object.keys(o).length > 4) return `reaction ${x.id}: ${side} lists 1-4 substances with their grams`;
+    for (const [id, g] of Object.entries(o)) {
+      if (!known(id)) return `reaction ${x.id}: no substance "${id}"`;
+      if (!num(g, 0.001, 10000)) return `reaction ${x.id}: ${id} must be 0.001 to 10000 g`;
+    }
+  }
+  if (x.where !== 'liquid' && Object.keys(x.from).length !== 2) return `reaction ${x.id}: a ${x.where} reaction takes exactly 2 substances`;
+  const a = Object.values(x.from as Record<string, number>).reduce((s, v) => s + v, 0), b = Object.values(x.to as Record<string, number>).reduce((s, v) => s + v, 0);
+  if (Math.abs(a - b) > 0.02 * a) return `reaction ${x.id}: what comes out (${b} g) must weigh what goes in (${a} g)`;
+  if (!num(x.rate, 0.001, 100)) return `reaction ${x.id}: rate must be 0.001 to 100 per second`;
+  if (!num(x.heat, -20000, 20000)) return `reaction ${x.id}: heat must be -20000 to 20000 J per g`;
+  if (x.minT !== undefined && !num(x.minT, -273, 4000)) return `reaction ${x.id}: minT must be -273 to 4000 C`;
+  if (x.note !== undefined && (typeof x.note !== 'string' || x.note.length > 200)) return `reaction ${x.id}: note at most 200 characters`;
   return null;
 }

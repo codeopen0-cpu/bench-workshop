@@ -10,7 +10,7 @@ import { boxMesh, cylMesh, group, headerRow, mesh } from '../parts/geo';
 import type { BodyDef, JointDef, ParamDef, PartType, PinDef, PinKind, V3 } from '../parts/types';
 import { glbFromBase64 } from '../kit/netboard';
 import { MODEL_ELASTIC_DEFAULTS, MODEL_ELASTIC_PARAMS, modelElastic } from './modelflex';
-import { checkMaterial, MIXTURES, SUBSTANCES } from '../materials';
+import { checkMaterial, checkReaction, MIXTURES, REACTIONS, SUBSTANCES } from '../materials';
 /** heat.ts PART_HEAT's names (a copy: the checker runs without the app's heat code) */
 const HEAT_KINDS = ['plastic', 'wood', 'aluminium', 'steel', 'foam', 'cardboard', 'acrylic', 'graphite', 'ceramic', 'glass', 'electronics'];
 
@@ -151,6 +151,7 @@ export const LIB_LIMITS = {
   voices: 2, // sounds at once, per part
   ports: 8,
   materials: 32, // substances and mixtures, per library
+  reactions: 16, // per library
 };
 export interface LibPin {
   id: string;
@@ -239,7 +240,7 @@ export interface Library {
   /** new materials for the Water part and the pouring hand: substances (a new oil, a metal) and
    *  named mixtures of them or of the built-in ones (an alloy, a glass). Checked before they are used
    *  (materials.ts: checkMaterial). Needs app 0.19.0. */
-  materials?: { substances?: any[]; mixtures?: any[] };
+  materials?: { substances?: any[]; mixtures?: any[]; reactions?: any[] };
 }
 declare const __APP_VERSION__: string;
 export const APP_VERSION: string = typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0';
@@ -673,5 +674,16 @@ export function materialsProblem(m: any, libId: string): string | null {
   const subIds = new Set([...SUBSTANCES.map((x) => x.id), ...subs.map((x: any) => x.id)]);
   for (const x of subs) { const p = checkMaterial(x, 'substance', (id) => subIds.has(id)); if (p) return `material ${x.id} (library ${libId}): ${p}`; }
   for (const x of mixes) { const p = checkMaterial(x, 'mixture', (id) => subIds.has(id)); if (p) return `material ${x.id} (library ${libId}): ${p}`; }
+  // reactions (app 0.20.0): what two gases make where they meet, or what happens in a liquid
+  const rx = m.reactions ?? [];
+  if (!Array.isArray(rx)) return 'materials.reactions must be a list';
+  if (rx.length > LIB_LIMITS.reactions) return `${rx.length} reactions (most is ${LIB_LIMITS.reactions})`;
+  const rxIds = new Set(REACTIONS.map((x) => x.id));
+  for (const x of rx) {
+    const p = checkReaction(x, (id) => subIds.has(id));
+    if (p) return `${p} (library ${libId})`;
+    if (rxIds.has(x.id)) return `reaction ${x.id}: that name is taken (built in, or twice in this library)`;
+    rxIds.add(x.id);
+  }
   return null;
 }

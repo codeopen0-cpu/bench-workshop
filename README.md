@@ -104,6 +104,21 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   into glass, and metal poured into a mould freezes into a solid piece you can pick up (careful: the
   hand warns when it's still hot). Heat can run up to 100 times faster than real (Water menu) to see
   it sooner. Examples: Brass foundry, Boiling water, Glass from sand, Oil, water and mercury.
+- **Gases:** what boils, evaporates or sublimes becomes gas that moves by how heavy it is next to
+  the air (steam rises, cold nitrogen and carbon dioxide pour along the bench), mixes slowly through
+  a room, and condenses back as dew or crystals on anything cold enough. The **Sealed chamber** is a
+  clear box with a lid, latches and a pressure gauge: the gas in it builds up pressure (the ideal gas
+  law, with the walls' temperature), and past what the latches hold the lid blows off. Coloured
+  gases show (iodine's violet), and gases react where they meet (ammonia and hydrogen chloride make
+  white smoke) or in a liquid (baking soda in vinegar fizzes out carbon dioxide and cools). New
+  materials: dry ice, liquid nitrogen (it rides a film of its own gas on a warm surface, the
+  Leidenfrost effect), iodine, ammonia solution, hydrochloric acid, vinegar and baking soda.
+  Examples: Dry ice in a sealed box, White smoke from two liquids, Iodine crystals, Liquid nitrogen,
+  Baking soda and vinegar.
+- **Pins:** while running, hold a piece with the hand and press X to stick a pin through it there,
+  into the air: with one pin it can only turn about that point, with two only about the line
+  between them (a hinge), and with three it is held still. X on a pin takes it out; X over a pinned
+  piece (not holding anything) takes all its pins out.
 - **Batteries that run down:** what a run uses is gone at the next run, and they lose charge on the
   shelf between sessions (NiMH fast, lithium hardly). Battery time (project settings) speeds it up to
   watch a pack go flat.
