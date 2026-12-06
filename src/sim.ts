@@ -1406,7 +1406,7 @@ export class Sim {
     if (this.mech.items.length) this.mech.after(STEP);
     this.elastic.afterStep();
     this.fluid.afterStep();
-    if (this.stepCount % 2 === 0) this.fastPiecesCcd();
+    this.fastPiecesCcd();
     if (this.stepCount % 2 === 1) this.heat.step(STEP * 2);
     this.time += STEP;
     if (++this.stepCount % 12 === 0) this.refreshStaleContacts();
@@ -1427,11 +1427,50 @@ export class Sim {
       if (g.fixed || this.ccdOn.has(rb.handle) || !rb.isDynamic()) continue;
       const v = rb.linvel();
       if (v.x * v.x + v.y * v.y + v.z * v.z < 400 * 400) continue;
+      // (only once it flies free: swept checks stop a piece at the first touch along its way, so a
+      //  ball sliding out of a barrel it rests against stuck in it for 17 ms while the drone carrying
+      //  the barrel tipped from the kick back, and came out 30 degrees off, 2026-12-06)
+      const touched = new Set<number>();
+      for (let i = 0; i < rb.numColliders(); i++) {
+        this.world.contactPairsWith(rb.collider(i), (o) => {
+          this.world.contactPair(rb.collider(i), o, (man) => { if (man.numContacts() > 0) touched.add(o.parent()?.handle ?? -1); });
+        });
+      }
+      if (touched.size) {
+        // (still touching what launched it, so no swept checks yet; but in its next step it can go
+        //  half a metre, through a target in front of the muzzle, and the contact it is leaving only
+        //  clears a step later: a cannonball at 116 m/s went through a 4 cm ball 45 cm away,
+        //  2026-12-06. So: its way through the next step, looked along, past the bodies it touches now;
+        //  something there, and it is put against it, for the contact to take the hit)
+        this.sweepAhead(rb, v, touched);
+        continue;
+      }
       this.ccdOn.add(rb.handle);
       if (rb.isCcdEnabled()) continue;
       rb.enableCcd(true);
       if (this.ccdTold++ < 5) console.info(`[sim] "${this.colliderOwner.get(rb.collider(0)?.handle ?? -1) ?? '?'}" got going at ${(Math.hypot(v.x, v.y, v.z) / 100).toFixed(1)} m/s: swept collision checks on, so it cannot pass through thin parts`);
     }
+  }
+  private sweptTold = 0;
+  /** a fast piece that touches something: what is in its way over the next step (but the bodies it
+   *  touches now: a barrel's rim it slides past), and if something is, it is moved up against that */
+  private sweepAhead(rb: RAPIER_NS.RigidBody, v: { x: number; y: number; z: number }, touched: Set<number>) {
+    let first = 1, hitC: RAPIER_NS.Collider | null = null;
+    for (let i = 0; i < Math.min(4, rb.numColliders()); i++) {
+      const c = rb.collider(i);
+      if (c.isSensor()) continue;
+      const hit = this.world.castShape(c.translation(), c.rotation(), { x: v.x * STEP, y: v.y * STEP, z: v.z * STEP }, c.shape, 0, first, false,
+        undefined, undefined, undefined, rb, (o: RAPIER_NS.Collider) => !touched.has(o.parent()?.handle ?? -1));
+      if (hit && hit.time_of_impact < first) { first = hit.time_of_impact; hitC = hit.collider; }
+    }
+    if (!hitC) return;
+    const t = rb.translation(), k = Math.max(0, first - 0.02) * STEP;
+    rb.setTranslation({ x: t.x + v.x * k, y: t.y + v.y * k, z: t.z + v.z * k }, true);
+    // (and swept checks from now: put a cm short of it, plain contacts don't reach it before it is
+    //  through; and it has left what it touched)
+    this.ccdOn.add(rb.handle);
+    if (!rb.isCcdEnabled()) rb.enableCcd(true);
+    if (this.sweptTold++ < 5) console.info(`[sim] "${this.colliderOwner.get(rb.collider(0)?.handle ?? -1) ?? '?'}" at ${(Math.hypot(v.x, v.y, v.z) / 100).toFixed(1)} m/s would have gone through "${this.colliderOwner.get(hitC.handle) ?? '?'}" ${(first * STEP * Math.hypot(v.x, v.y, v.z)).toFixed(1)} cm ahead in one step: moved up against it`);
   }
   private staleFixed = new Map<string, number>();
   private staleTold = 0;

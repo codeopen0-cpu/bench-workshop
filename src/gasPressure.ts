@@ -44,6 +44,8 @@ export interface ShutHost {
   /** the body rests against something fixed (or far heavier) on the side it would be pushed to
    *  (u): that holds it, and takes the push */
   blocked(rb: RigidBody, ux: number, uy: number, uz: number): boolean;
+  /** how far (cm, up to max) the body can slide along this unit direction before it hits a part */
+  freeAlong(rb: RigidBody, dx: number, dy: number, dz: number, max: number): number;
 }
 
 /** the parcels (GasSim's own arrays) */
@@ -91,7 +93,6 @@ export class Enclosures {
   private lastMax = 0;
   private lastLog = -1;
   private toldAt = new Map<number, number>();
-  private ccd = new Set<number>();
 
   constructor(private host: ShutHost) {}
 
@@ -245,8 +246,12 @@ export class Enclosures {
         a.ax += dir[0] * H * H; a.ay += dir[1] * H * H; a.az += dir[2] * H * H;
         a.px += px; a.py += py; a.pz += pz; a.w++;
       }
-      // each part pushed: worked out over the step as a piston
+      // each part pushed: worked out over the step as pistons, all together (the same gas pushes on
+      // them all, for as long as it is shut in: a ball's barrel on a flying drone is pushed back only
+      // while the ball is still in it, which keeps the kick back equal to the ball's)
       let grown = 0, outAt: [number, number, number] | null = null, outDp = 0;
+      let jx = 0, jy = 0, jz = 0;
+      const movers: { rb: RigidBody; ux: number; uy: number; uz: number; A: number; mass: number; v0: number; L: number; burp: boolean; a: { px: number; py: number; pz: number; w: number }; s: number; v: number; why: string }[] = [];
       for (const a of acc.values()) {
         const A = Math.hypot(a.ax, a.ay, a.az);
         if (A < 0.02) continue;
@@ -254,8 +259,13 @@ export class Enclosures {
         //  is the grid's roughness, not a push. Only a real share of its gas side counts: a lid over
         //  an opening, a ball in a bore)
         if (A < 0.25 * a.gross) continue;
-        const ux = a.ax / A, uy = a.ay / A, uz = a.az / A;
+        let ux = a.ax / A, uy = a.ay / A, uz = a.az / A;
         const rb = a.rb, mass = Math.max(0.01, rb.mass());
+        // (the grid's faces only point along x, y and z: a ball in a bore tilted 15 degrees summed to
+        //  straight along x, hit the bore's wall and came out at 20. A hard push goes the way the part
+        //  can actually go: of the ways within 45 degrees of the faces' sum, those it can slide
+        //  furthest along without hitting anything (a bore's length, a neck, up off a pot), averaged)
+        if (dp > 20000) [ux, uy, uz] = this.freeWay(rb, ux, uy, uz);
         // (pushed against the bench, or a fixed part: that takes it, and it stays put)
         if (this.host.blocked(rb, ux, uy, uz)) {
           space.pushes.push({ name: `${this.host.nameOf(rb)} (held)`, N: dp * A * 1e-4 });
@@ -275,29 +285,54 @@ export class Enclosures {
         // (gaps narrower than about two cells hold gas here, so a seal that breaks within three cells
         //  of travel is one that breaks as soon as it moves)
         const burp = L <= 3 * H;
-        let s = 0, v = v0;
-        const h = dt / SUBSTEPS;
-        for (let k = 0; k < SUBSTEPS; k++) {
-          if (s >= L) break;
-          const P = dp * Math.pow(V0 / (V0 + A * Math.max(0, s)), GAMMA);
-          v += ((P * A * 10) / mass) * h;
-          s += v * h;
+        if (burp && dp > 100000 && this.time - (this.toldAt.get(-rb.handle - 100000) ?? -1) > 0.5) {
+          this.toldAt.set(-rb.handle - 100000, this.time);
+          console.info(`[gas] ${this.host.nameOf(rb)}: ${(dp / 1000).toFixed(0)} kPa behind it, but it lets the gas out after ${L.toFixed(1)} cm along (${ux.toFixed(2)}, ${uy.toFixed(2)}, ${uz.toFixed(2)}) (${this.why || 'leaks at once'}): only a hop`);
         }
+        movers.push({ rb, ux, uy, uz, A, mass, v0, L, burp, a, s: 0, v: v0, why: this.why });
+      }
+      // (they move apart as the gas pushes them: once they have, between them, gone as far as the
+      //  freest of them can, the gas gets out, and stops pushing on all of them)
+      let Lmin = Infinity;
+      for (const m of movers) Lmin = Math.min(Lmin, m.L);
+      const h = dt / SUBSTEPS;
+      let opened = false;
+      for (let k = 0; k < SUBSTEPS && movers.length; k++) {
+        let went = 0, more = 0;
+        for (const m of movers) { const s = Math.max(0, m.s); went += s; more += m.A * s; }
+        if (went >= Lmin) { opened = true; break; }
+        const P = dp * Math.pow(V0 / (V0 + more), GAMMA);
+        for (const m of movers) {
+          m.v += ((P * m.A * 10) / m.mass) * h;
+          m.s += m.v * h;
+        }
+      }
+      if (!opened) { let went = 0; for (const m of movers) went += Math.max(0, m.s); opened = went >= Lmin; }
+      // (the gas gets out past the one that went furthest for how far it could go)
+      let opener: (typeof movers)[number] | null = null;
+      for (const m of movers) if (!opener || m.s / m.L > opener.s / opener.L) opener = m;
+      if (movers.length > 1 && opened) console.info(`[gas] ${movers.length} parts pushed apart by one shut-in space: ${movers.map((m) => `${this.host.nameOf(m.rb)} ${((m.v - m.v0) / 100).toFixed(2)} m/s`).join(', ')}; the gas got out past ${opener ? this.host.nameOf(opener.rb) : '?'}`);
+      for (const m of movers) {
+        const { rb, ux, uy, uz, A, mass, v0, L, burp, a } = m;
+        const s = m.s, v = m.v;
+        this.why = m.why;
+        const lv = rb.linvel();
         // (it lets the gas out as soon as it moves, a lid resting on a pot, a cup upside down on the
         //  bench: a hop, and the gas gets out under it)
         const dv = Math.min(burp ? 60 : 60000, v - v0);
         if (!(dv > 0)) continue;
         // (it went as far as it can this step: the gas gets past it, out the way it went)
-        if (s >= L && dp > 20000 && dp > outDp) { outAt = [ux, uy, uz]; outDp = dp * Math.pow(V0 / (V0 + A * L), GAMMA); }
+        if (opened && m === opener && dp > 20000 && dp > outDp) { outAt = [ux, uy, uz]; outDp = dp * Math.pow(V0 / (V0 + A * L), GAMMA); }
         const J = mass * dv;
         const cp = { x: a.px / a.w, y: a.py / a.w, z: a.pz / a.w };
         kickAt(rb, { x: ux * J, y: uy * J, z: uz * J }, cp);
+        jx += ux * J; jy += uy * J; jz += uz * J;
         grown += A * Math.max(0, Math.min(s, L));
         const N = (dp * A * 1e-4);
         space.pushes.push({ name: this.host.nameOf(rb), N });
         const speed = Math.hypot(lv.x + ux * dv, lv.y + uy * dv, lv.z + uz * dv);
-        // (fast: swept, so it hits what it meets rather than passing through it between steps)
-        if (speed > 400 && !this.ccd.has(rb.handle)) { rb.enableCcd(true); this.ccd.add(rb.handle); }
+        // (fast: the sim turns swept collision checks on for it once it is out and flying free,
+        //  sim.ts fastPiecesCcd: on at once, it stuck in the bore it was sliding along)
         if (dv > 150) {
           this.stat.launches++;
           if (speed > this.stat.fastest) { this.stat.fastest = speed; this.stat.fastestName = this.host.nameOf(rb); }
@@ -306,6 +341,25 @@ export class Enclosures {
             this.toldAt.set(rb.handle, this.time);
             this.host.log(`gas: the pressure behind ${this.host.nameOf(rb)} (${(dp / 1000).toFixed(0)} kPa over the air in ${V0.toFixed(1)} mL, ${N.toFixed(N < 10 ? 1 : 0)} N on it, free to go ${L.toFixed(1)} cm before the gas gets past it) threw it at ${(speed / 100).toFixed(1)} m/s`);
             console.info(`[gas] ${this.host.nameOf(rb)}: free to go ${L.toFixed(1)} cm (${this.why || 'still shut in at the most looked at'}), ${A.toFixed(2)} cm2 pushed on, ${mass.toFixed(1)} g, ${(dv / 100).toFixed(1)} m/s more`);
+          }
+        }
+      }
+      // the kick back: what the gas threw out, it pushed the other way on what holds it (a closed
+      // space pushes equally every way: all its pushes add up to nothing). That goes to the biggest
+      // part round the space that can move, a barrel on a flying drone, a loose bottle; a part
+      // standing on the bench or fixed takes it and stays put. (Its walls push each other out and
+      // cancel, so above it never counts as pushed itself)
+      const J = Math.hypot(jx, jy, jz);
+      if (J > 0) {
+        const pushed = new Set(movers.map((m) => m.rb.handle));
+        let back: (typeof acc extends Map<number, infer T> ? T : never) | null = null;
+        for (const a of acc.values()) if (!pushed.has(a.rb.handle) && (!back || a.w > back.w)) back = a;
+        if (back && !this.host.blocked(back.rb, -jx / J, -jy / J, -jz / J)) {
+          kickAt(back.rb, { x: -jx, y: -jy, z: -jz }, { x: back.px / back.w, y: back.py / back.w, z: back.pz / back.w });
+          const dv = J / Math.max(0.01, back.rb.mass());
+          if (dv > 20 && this.time - (this.toldAt.get(-back.rb.handle - 1) ?? -1) > 0.5) {
+            this.toldAt.set(-back.rb.handle - 1, this.time);
+            console.info(`[gas] kick back: ${this.host.nameOf(back.rb)} pushed back ${(dv / 100).toFixed(2)} m/s (${(J / 1e5).toFixed(3)} N s, as much as the gas threw the other way)`);
           }
         }
       }
@@ -333,6 +387,57 @@ export class Enclosures {
       console.info(`[gas] shut in: ${s.vol.toFixed(1)} mL at (${s.at.map((v) => v.toFixed(1)).join(', ')}): ${s.grams.toFixed(2)} g in it (${s.mol.toFixed(4)} mol of gas at ${Math.round(s.T)} C), ${(s.dp / 1000).toFixed(1)} kPa over the air; pushing ${s.pushes.map((p) => `${p.name} ${p.N.toFixed(1)} N`).join(', ') || 'only fixed parts'}`);
     }
     this.stat.ms += performance.now() - t0;
+  }
+
+  /** the way a pushed part can go, near u: rings of directions 5-45 degrees round it, each slid along
+   *  (a shape cast); the ways it goes furthest (within 10 % of the best) averaged. All equally free
+   *  (nothing near): u itself */
+  private freeWay(rb: RigidBody, ux: number, uy: number, uz: number): [number, number, number] {
+    const MAX = 12;
+    // directions in rings round a direction d, at these angles (degrees), n round each ring
+    const cone = (d: number[], degs: number[], n: number) => {
+      const [dx, dy, dz] = d;
+      // (two directions square to d, the first towards world up where it can be)
+      let ex = -dy * dx, ey = 1 - dy * dy, ez = -dy * dz;
+      let el = Math.hypot(ex, ey, ez);
+      if (el < 0.1) { ex = 1 - dx * dx; ey = -dx * dy; ez = -dx * dz; el = Math.hypot(ex, ey, ez); }
+      ex /= el; ey /= el; ez /= el;
+      const fx = dy * ez - dz * ey, fy = dz * ex - dx * ez, fz = dx * ey - dy * ex;
+      const out: number[][] = [[dx, dy, dz]];
+      for (const deg of degs) {
+        const c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180);
+        for (let k = 0; k < n; k++) {
+          const a = (k * 2 * Math.PI) / n, ca = Math.cos(a) * s, sa = Math.sin(a) * s;
+          out.push([dx * c + ex * ca + fx * sa, dy * c + ey * ca + fy * sa, dz * c + ez * ca + fz * sa]);
+        }
+      }
+      return out;
+    };
+    // the middle of the ways it goes furthest (within `keep` of the best)
+    const middle = (dirs: number[][], free: number[], keep: number) => {
+      const best = Math.max(...free);
+      let sx = 0, sy = 0, sz = 0;
+      for (let i = 0; i < dirs.length; i++) if (free[i] >= best * keep) { sx += dirs[i][0]; sy += dirs[i][1]; sz += dirs[i][2]; }
+      const l = Math.hypot(sx, sy, sz);
+      return [sx / l, sy / l, sz / l];
+    };
+    // coarse, 5 degree steps out to 45; then fine, 1 degree steps round what that found (the ways
+    // a ball gets out of a bore make a cone only a degree or two wide: the coarse steps alone came
+    // out 3 degrees off, 4 cm high at 65 cm)
+    const dirs = cone([ux, uy, uz], [5, 10, 15, 20, 25, 30, 35, 40, 45], 12);
+    const free = dirs.map((d) => this.host.freeAlong(rb, d[0], d[1], d[2], MAX));
+    let best = Math.max(...free);
+    if (best <= free[0] * 1.1 || best < 0.5) return [ux, uy, uz];
+    const rough = middle(dirs, free, 0.9);
+    const fine = cone(rough, [1, 2, 3, 4, 5, 6], 12);
+    const ffree = fine.map((d) => this.host.freeAlong(rb, d[0], d[1], d[2], MAX));
+    best = Math.max(best, ...ffree);
+    const m = middle(fine, ffree, 0.97);
+    const out: [number, number, number] = [m[0], m[1], m[2]];
+    if (this.time - (this.toldAt.get(-rb.handle - 200000) ?? -1) > 0.5) this.toldAt.set(-rb.handle - 200000, this.time);
+    else return out;
+    console.info(`[gas] ${this.host.nameOf(rb)}: pushed along (${out.map((v) => v.toFixed(2)).join(', ')}), ${(Math.acos(Math.min(1, out[0] * ux + out[1] * uy + out[2] * uz)) * 180 / Math.PI).toFixed(1)} degrees from the grid's (${ux.toFixed(2)}, ${uy.toFixed(2)}, ${uz.toFixed(2)}): free for ${best.toFixed(1)} cm that way, ${free[0].toFixed(1)} cm the grid's way`);
+    return out;
   }
 
   /** would the space (its cells) still be closed with this body moved s cm along u? A fill again

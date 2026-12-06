@@ -597,6 +597,25 @@ export class FluidSim {
         }
         return hit;
       },
+      freeAlong(rb, dx, dy, dz, max) {
+        const w = self.world;
+        let free = max;
+        const n = Math.min(4, rb.numColliders());
+        for (let i = 0; i < n; i++) {
+          const c = rb.collider(i);
+          if (c.isSensor()) continue;
+          // (a little smaller than it is: one resting against a wall would otherwise hit it at once,
+          //  whichever way it slid along it)
+          const sh = c.shape;
+          let shape: RAPIER_NS.Shape = sh;
+          if (sh.type === self.R.ShapeType.Ball) shape = new self.R.Ball(Math.max(0.05, c.radius() - 0.15));
+          else if (sh.type === self.R.ShapeType.Cuboid) { const e = c.halfExtents()!; shape = new self.R.Cuboid(Math.max(0.05, e.x - 0.15), Math.max(0.05, e.y - 0.15), Math.max(0.05, e.z - 0.15)); }
+          else if (sh.type === self.R.ShapeType.Cylinder) shape = new self.R.Cylinder(Math.max(0.05, c.halfHeight() - 0.15), Math.max(0.05, c.radius() - 0.15));
+          const hit = w.castShape(c.translation(), c.rotation(), { x: dx, y: dy, z: dz }, shape, 0, free, false, undefined, undefined, undefined, rb);
+          if (hit) free = Math.min(free, hit.time_of_impact);
+        }
+        return free;
+      },
       log: (msg, level) => self.log(msg, level),
       puff: (px, py, pz, r, g, b) => self.steam.puff(px, py, pz, 6, r, g, b),
       nameOf: (rb) => {
