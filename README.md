@@ -110,11 +110,13 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   clear box with a lid, latches and a pressure gauge: the gas in it builds up pressure (the ideal gas
   law, with the walls' temperature), and past what the latches hold the lid blows off. Coloured
   gases show (iodine's violet), and gases react where they meet (ammonia and hydrogen chloride make
-  white smoke) or in a liquid (baking soda in vinegar fizzes out carbon dioxide and cools). New
+  white smoke) or in a liquid (baking soda in vinegar fizzes out carbon dioxide and cools). Bubbles
+  that come up faster than they burst pile up as foam that climbs out of a glass and runs down it;
+  dish soap makes it last (dry ice in soapy water heaps up fog-filled foam). New
   materials: dry ice, liquid nitrogen (it rides a film of its own gas on a warm surface, the
-  Leidenfrost effect), iodine, ammonia solution, hydrochloric acid, vinegar and baking soda.
+  Leidenfrost effect), iodine, ammonia solution, hydrochloric acid, vinegar, baking soda and dish soap.
   Examples: Dry ice in a sealed box, White smoke from two liquids, Iodine crystals, Liquid nitrogen,
-  Baking soda and vinegar.
+  Baking soda and vinegar, Dry ice in soapy water.
 - **Pins:** while running, hold a piece with the hand and press X to stick a pin through it there,
   into the air: with one pin it can only turn about that point, with two only about the line
   between them (a hinge), and with three it is held still. X on a pin takes it out; X over a pinned

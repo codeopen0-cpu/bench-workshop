@@ -1,0 +1,119 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Dry ice in soapy water",
+ "parts": [
+  {
+   "uid": "beaker",
+   "type": "cup",
+   "name": "Beaker",
+   "params": {
+    "dia": 8,
+    "h": 8,
+    "t": 0.25,
+    "material": "glass",
+    "color": "#dfe9f2"
+   },
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "water",
+   "type": "water",
+   "name": "Warm water",
+   "params": {
+    "material": "water",
+    "temp": 40,
+    "shape": "round",
+    "w": 7.4,
+    "h": 3,
+    "d": 7.4
+   },
+   "parent": {
+    "uid": "beaker",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -3.73,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "soap",
+   "type": "water",
+   "name": "Dish soap",
+   "params": {
+    "material": "soap",
+    "temp": 20,
+    "shape": "round",
+    "w": 3,
+    "h": 0.3,
+    "d": 3
+   },
+   "parent": {
+    "uid": "beaker",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    -0.6499999999999999,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "ice",
+   "type": "water",
+   "name": "Dry ice",
+   "params": {
+    "material": "co2",
+    "temp": -79,
+    "shape": "round",
+    "w": 3,
+    "h": 1.5,
+    "d": 3
+   },
+   "parent": {
+    "uid": "beaker",
+    "body": "body"
+   },
+   "pos": [
+    0.0,
+    0.4500000000000002,
+    0.0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": [],
+ "heatTime": 1
+}

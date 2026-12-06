@@ -31,6 +31,10 @@ const OPEN_LIFE = 18; // s: how long a parcel lasts out in the open room before 
 const DEW_CELL = 0.7; // cm: dew and frost gather in cells this size on each part
 const STIR = 320; // cm/s2: the air's stirring (a random push on each parcel: room air moves a few cm/s)
 const SMOKE_P = 100; // Pa: a substance whose vapour pressure is below this where it is can't stay a gas: a smoke
+const FOAM_ML = 1.2; // mL of gas in one cell of foam (cells sit this far apart: the cube root, about 1 cm)
+const FOAM_GAP = Math.cbrt(FOAM_ML);
+const FOAM_SAG = 4; // cm/s: foam with nothing under it settles at this
+const FOAM_SLUMP = 0.6; // how far a cell of foam slides sideways off the one under it, for each cm it is lifted
 
 /** what the gas works with: the drops' table, the parts near it, and the drops */
 export interface GasHost {
@@ -41,6 +45,8 @@ export interface GasHost {
   probe(px: number, py: number, pz: number, out: { nx: number; ny: number; nz: number; rb: RAPIER_NS.RigidBody | null }): number;
   /** a liquid drop there */
   inLiquid(px: number, py: number, pz: number): boolean;
+  /** the kind of the liquid there (-1: none) */
+  liquidAt(px: number, py: number, pz: number): number;
   /** how hot a part's body is */
   partT(rb: RAPIER_NS.RigidBody | null): number;
   /** a new drop (condensed dew, or the smoke settled), of this kind and mass */
@@ -91,9 +97,20 @@ export class GasSim {
   readonly bubble = new Uint8Array(CAP);
   /** more of it here than the air can hold at its temperature: a fog (shown denser) */
   readonly fog = new Uint8Array(CAP);
+  /** foam: seconds left before it bursts (0: not foam). A bubble that comes up out of a liquid that
+   *  foams (vinegar, soapy water) stays on top as a cell of foam, held up by the liquid or the foam
+   *  under it, pushed up by what comes after it, until it bursts and its gas goes into the air */
+  readonly foam = new Float32Array(CAP);
+  /** the liquid a bubble is in (its kind; -1 none) */
+  private liq = new Int32Array(CAP).fill(-1);
+  /** gas that can't foam: foam that has burst, or gas that sank into a liquid from above (only
+   *  bubbles that came up from in the liquid make foam) */
+  private noFoam = new Uint8Array(CAP);
+  /** s since it was made (age is reset while it is in a box: this isn't) */
+  private since = new Float32Array(CAP);
   /** dew and frost on parts, by body and cell */
   readonly deposits = new Map<string, Deposit>();
-  readonly stat = { made: 0, condensed: 0, dripped: 0, reacted: 0, vented: 0, gone: 0, bubbles: 0, depositG: 0 };
+  readonly stat = { made: 0, condensed: 0, dripped: 0, reacted: 0, vented: 0, gone: 0, bubbles: 0, depositG: 0, foamed: 0, popped: 0, foamTop: -Infinity, foamMost: 0 };
   /** the points drawn: parcels, then deposits */
   readonly points: THREE.Points;
   private geo: THREE.BufferGeometry;
@@ -117,7 +134,23 @@ export class GasSim {
     this.points.frustumCulled = false;
     this.points.name = 'gas';
     this.points.renderOrder = 3;
+    // foam: its own bigger, more solid puffs, overlapping into a froth
+    this.fpos = new Float32Array(CAP * 3);
+    this.fcol = new Float32Array(CAP * 4);
+    this.fgeo = new THREE.BufferGeometry();
+    this.fgeo.setAttribute('position', new THREE.BufferAttribute(this.fpos, 3).setUsage(THREE.DynamicDrawUsage));
+    this.fgeo.setAttribute('color', new THREE.BufferAttribute(this.fcol, 4).setUsage(THREE.DynamicDrawUsage));
+    this.fgeo.setDrawRange(0, 0);
+    const fmat = new THREE.PointsMaterial({ size: FOAM_GAP * 2.6, sizeAttenuation: true, transparent: true, depthWrite: false, vertexColors: true, map: puffTexture(), alphaTest: 0.01 });
+    const foamPts = new THREE.Points(this.fgeo, fmat);
+    foamPts.frustumCulled = false;
+    foamPts.name = 'foam';
+    foamPts.renderOrder = 3;
+    this.points.add(foamPts);
   }
+  private fgeo: THREE.BufferGeometry;
+  private fpos: Float32Array;
+  private fcol: Float32Array;
 
   private rnd() {
     this.seed = (this.seed * 16807) % 2147483647;
@@ -140,7 +173,7 @@ export class GasSim {
       const i = this.n++, i3 = i * 3;
       this.x[i3] = px + (this.rnd() - 0.5) * 0.3; this.x[i3 + 1] = py + this.rnd() * 0.2; this.x[i3 + 2] = pz + (this.rnd() - 0.5) * 0.3;
       this.v[i3] = vx + (this.rnd() - 0.5) * 6; this.v[i3 + 1] = vy + this.rnd() * 4; this.v[i3 + 2] = vz + (this.rnd() - 0.5) * 6;
-      this.T[i] = T; this.m[i] = mm; this.kind[i] = kind; this.age[i] = 0; this.room[i] = -1; this.bubble[i] = 0; this.fog[i] = 0;
+      this.T[i] = T; this.m[i] = mm; this.kind[i] = kind; this.age[i] = 0; this.room[i] = -1; this.bubble[i] = 0; this.fog[i] = 0; this.foam[i] = 0; this.liq[i] = -1; this.noFoam[i] = 0; this.since[i] = 0;
       this.stat.made++;
     }
   }
@@ -161,7 +194,7 @@ export class GasSim {
           if (!l) continue;
           // (the hash is from the last step: an index may since point at another parcel, so each is checked as it is now)
           for (const j of l) {
-            if (j >= this.n || this.kind[j] !== kind || this.m[j] + m > per * 1.5 || this.bubble[j]) continue;
+            if (j >= this.n || this.kind[j] !== kind || this.m[j] + m > per * 1.5 || this.bubble[j] || this.foam[j]) continue;
             const dx = this.x[j * 3] - px, dy = this.x[j * 3 + 1] - py, dz = this.x[j * 3 + 2] - pz;
             if (dx * dx + dy * dy + dz * dz > 6.25) continue;
             const M = this.m[j] + m;
@@ -172,7 +205,7 @@ export class GasSim {
         }
     // (and the newest ones, made since the hash was: they are at the end)
     for (let j = this.n - 1; j >= Math.max(0, this.n - 40); j--) {
-      if (this.kind[j] !== kind || this.m[j] + m > per * 1.5) continue;
+      if (this.kind[j] !== kind || this.m[j] + m > per * 1.5 || this.foam[j]) continue;
       const dx = this.x[j * 3] - px, dy = this.x[j * 3 + 1] - py, dz = this.x[j * 3 + 2] - pz;
       if (dx * dx + dy * dy + dz * dz > 6.25) continue;
       const M = this.m[j] + m;
@@ -208,6 +241,7 @@ export class GasSim {
     for (let c = 0; c < 3; c++) { this.x[i3 + c] = this.x[l3 + c]; this.v[i3 + c] = this.v[l3 + c]; }
     this.T[i] = this.T[last]; this.m[i] = this.m[last]; this.kind[i] = this.kind[last]; this.age[i] = this.age[last];
     this.room[i] = this.room[last]; this.bubble[i] = this.bubble[last]; this.fog[i] = this.fog[last];
+    this.foam[i] = this.foam[last]; this.liq[i] = this.liq[last]; this.noFoam[i] = this.noFoam[last]; this.since[i] = this.since[last];
   }
   clear() {
     this.n = 0;
@@ -244,8 +278,18 @@ export class GasSim {
     for (let i = this.n - 1; i >= 0; i--) {
       const k = K[this.kind[i]], i3 = i * 3;
       this.age[i] += dt;
-      const inLiq = this.host.inLiquid(x[i3], x[i3 + 1], x[i3 + 2]);
-      this.bubble[i] = inLiq ? 1 : 0;
+      const lk = this.host.liquidAt(x[i3], x[i3 + 1], x[i3 + 2]);
+      const inLiq = lk >= 0;
+      // a bubble just come up out of a liquid that foams: it stays on top as foam
+      this.since[i] += dt;
+      if (inLiq && !this.bubble[i] && this.since[i] > 0.1) this.noFoam[i] = 1;
+      if (!inLiq && this.bubble[i] && !this.foam[i] && !this.noFoam[i] && this.liq[i] >= 0) {
+        const life = K[this.liq[i]]?.foam ?? 0;
+        if (life > 0) this.toFoam(i, k, life);
+      }
+      if (inLiq) this.liq[i] = lk;
+      this.bubble[i] = inLiq && !this.foam[i] ? 1 : 0;
+      if (this.foam[i] > 0) { this.foamStep(i, dt, inLiq, chambers); continue; }
       const smoke = vapourPressure(k, this.T[i]) < SMOKE_P; // (too cool to stay a gas: a smoke, or a mist)
       // how heavy it is next to the air: rises if lighter, sinks if heavier (a bubble comes straight up)
       let target: number;
@@ -312,6 +356,8 @@ export class GasSim {
         this.remove(i);
       }
     }
+    // (foam: each cell keeps its room from the others, so it piles up, spreads, and spills over)
+    this.foamPack();
     // 3. gases that react where they meet
     this.react(K, dt * hs);
     // 4. the dew and frost on parts: dew that has gathered enough runs off as a drop; frost on a
@@ -319,6 +365,110 @@ export class GasSim {
     this.depositStep(K, dt * hs);
     // 5. each box's pressure
     this.pressures(K, chambers);
+  }
+
+  // ------------------------------------------------------------------------------ foam
+
+  /** a bubble come up out of a foaming liquid: cut into cells of foam about FOAM_ML each, each
+   *  lasting about `life` seconds */
+  private toFoam(i: number, k: Kind, life: number) {
+    const mlPerMol = ((RGAS * (this.T[i] + 273.15)) / P0) * 1e6;
+    const vol = (this.m[i] / Math.max(1, k.molar)) * mlPerMol;
+    const cells = Math.max(1, Math.min(60, Math.round(vol / FOAM_ML), CAP - this.n + 1));
+    const mm = this.m[i] / cells, i3 = i * 3;
+    this.m[i] = mm;
+    this.foam[i] = life * (0.6 + 0.8 * this.rnd());
+    this.v[i3] = this.v[i3 + 1] = this.v[i3 + 2] = 0;
+    this.stat.foamed += cells;
+    for (let c = 1; c < cells; c++) {
+      const j = this.n++, j3 = j * 3;
+      this.x[j3] = this.x[i3] + (this.rnd() - 0.5) * FOAM_GAP;
+      this.x[j3 + 1] = this.x[i3 + 1] + this.rnd() * FOAM_GAP;
+      this.x[j3 + 2] = this.x[i3 + 2] + (this.rnd() - 0.5) * FOAM_GAP;
+      this.v[j3] = this.v[j3 + 1] = this.v[j3 + 2] = 0;
+      this.T[j] = this.T[i]; this.m[j] = mm; this.kind[j] = this.kind[i]; this.age[j] = 0; this.room[j] = this.room[i];
+      this.bubble[j] = 0; this.fog[j] = this.fog[i]; this.liq[j] = this.liq[i]; this.noFoam[j] = 0; this.since[j] = this.since[i];
+      this.foam[j] = life * (0.6 + 0.8 * this.rnd());
+    }
+  }
+  /** a cell of foam: pushed up while it is in the liquid, else settling onto what is under it (the
+   *  liquid, other foam, a part); bursts when its time is up, its gas going into the air */
+  private foamStep(i: number, dt: number, inLiq: boolean, chambers: Chamber[]) {
+    const x = this.x, v = this.v, i3 = i * 3, out = this.probeOut;
+    this.foam[i] -= dt;
+    if (this.foam[i] <= 0) {
+      this.foam[i] = 0;
+      this.age[i] = 0;
+      this.noFoam[i] = 1;
+      this.stat.popped++;
+      v[i3 + 1] += 2;
+      return;
+    }
+    const a = Math.min(1, dt / 0.1);
+    v[i3] *= 1 - a; v[i3 + 2] *= 1 - a;
+    v[i3 + 1] += ((inLiq ? 20 : -FOAM_SAG) - v[i3 + 1]) * a;
+    x[i3] += v[i3] * dt; x[i3 + 1] += v[i3 + 1] * dt; x[i3 + 2] += v[i3 + 2] * dt;
+    if (this.room[i] >= 0) this.keepIn(i, chambers[this.room[i]]);
+    const d = this.host.probe(x[i3], x[i3 + 1], x[i3 + 2], out);
+    if (d < RAD) {
+      const push = RAD - d;
+      x[i3] += out.nx * push; x[i3 + 1] += out.ny * push; x[i3 + 2] += out.nz * push;
+      // (foam doesn't bounce: it stops against the part)
+      const vn = v[i3] * out.nx + v[i3 + 1] * out.ny + v[i3 + 2] * out.nz;
+      if (vn < 0) { v[i3] -= vn * out.nx; v[i3 + 1] -= vn * out.ny; v[i3 + 2] -= vn * out.nz; }
+      const Ts = this.host.partT(out.rb);
+      this.T[i] += (Ts - this.T[i]) * Math.min(1, dt / 0.4);
+    }
+    const y = x[i3 + 1];
+    if (y < -60 || Math.abs(x[i3]) > 1500 || Math.abs(x[i3 + 2]) > 1500) this.remove(i);
+  }
+  /** the foam's cells keep about FOAM_GAP apart (each moved half the overlap with each neighbour) */
+  private foamHash = new Map<number, number[]>();
+  private foamPack() {
+    const g = FOAM_GAP, x = this.x, hash = this.foamHash;
+    hash.clear();
+    let count = 0, top = -Infinity;
+    for (let i = 0; i < this.n; i++) {
+      if (!(this.foam[i] > 0)) continue;
+      count++;
+      if (x[i * 3 + 1] > top) top = x[i * 3 + 1];
+      const key = this.cellOf(x[i * 3], x[i * 3 + 1], x[i * 3 + 2], g);
+      const l = hash.get(key);
+      if (l) l.push(i); else hash.set(key, [i]);
+    }
+    if (!count) return;
+    this.stat.foamTop = Math.max(this.stat.foamTop, top);
+    this.stat.foamMost = Math.max(this.stat.foamMost, count);
+    for (const [, l0] of hash) for (const i of l0) {
+      const i3 = i * 3;
+      const cx = Math.floor(x[i3] / g), cy = Math.floor(x[i3 + 1] / g), cz = Math.floor(x[i3 + 2] / g);
+      for (let a = -1; a <= 1; a++)
+        for (let b = -1; b <= 1; b++)
+          for (let c = -1; c <= 1; c++) {
+            const l = hash.get((((cx + a) & 1023) << 20) | (((cy + b) & 1023) << 10) | ((cz + c) & 1023));
+            if (!l) continue;
+            for (const j of l) {
+              if (j <= i) continue;
+              const j3 = j * 3;
+              let dx = x[j3] - x[i3], dy = x[j3 + 1] - x[i3 + 1], dz = x[j3 + 2] - x[i3 + 2];
+              let d2 = dx * dx + dy * dy + dz * dz;
+              if (d2 >= g * g) continue;
+              if (d2 < 1e-8) { dx = (this.rnd() - 0.5) * 0.01; dy = 0.01; dz = (this.rnd() - 0.5) * 0.01; d2 = dx * dx + dy * dy + dz * dz; }
+              const d = Math.sqrt(d2), f = (g - d) / (2 * d);
+              // (sideways, both give way; up and down, only the upper one moves, up: foam is held
+              //  up by what is under it, and what comes up from below lifts what is on top)
+              x[i3] -= dx * f; x[i3 + 2] -= dz * f;
+              x[j3] += dx * f; x[j3 + 2] += dz * f;
+              // (and the one on top slides off the one under it, so foam with nothing round it to
+              //  hold it in slumps into a heap and runs over a rim, rather than standing as a tower)
+              const up = Math.abs(dy) * f * 2, top3 = dy > 0 ? j3 : i3, sgn = dy > 0 ? 1 : -1;
+              let hx = dx * sgn, hz = dz * sgn, hl = Math.hypot(hx, hz);
+              if (hl < 1e-4) { const t = this.rnd() * 6.283; hx = Math.cos(t); hz = Math.sin(t); hl = 1; }
+              x[top3 + 1] += up;
+              x[top3] += (hx / hl) * up * FOAM_SLUMP; x[top3 + 2] += (hz / hl) * up * FOAM_SLUMP;
+            }
+          }
+    }
   }
 
   /** back inside its box (a little in from the walls), bounced */
@@ -440,12 +590,14 @@ export class GasSim {
     for (let i = 0; i < this.n; i++) if (this.room[i] >= 0) { const mp = boxMol[this.room[i]]; mp.set(this.kind[i], (mp.get(this.kind[i]) ?? 0) + this.m[i] / Math.max(1, K[this.kind[i]].molar)); }
     this.boxMolLast = boxMol;
     for (let i = 0; i < this.n; i++) {
+      // (foam needs none of it: it keeps its spacing in foamPack, and doesn't condense)
+      if (this.foam[i] > 0) { pp[i] = 0; continue; }
       const ki = this.kind[i];
       let mol = 0;
       this.eachNear(i, (j, d2, dx, dy, dz) => {
         if (this.kind[j] === ki) mol += this.m[j] / Math.max(1, K[ki].molar);
         // (closer than SPREAD: pushed apart, a gas spreading out to fill its space)
-        if (j !== i && d2 < SPREAD * SPREAD && d2 > 1e-8 && !this.bubble[i]) {
+        if (j !== i && d2 < SPREAD * SPREAD && d2 > 1e-8 && !this.bubble[i] && !this.foam[i] && !this.foam[j]) {
           const d = Math.sqrt(d2), f = ((SPREAD - d) / SPREAD) * 0.6;
           v[i * 3] -= (dx / d) * f; v[i * 3 + 1] -= (dy / d) * f; v[i * 3 + 2] -= (dz / d) * f;
         }
@@ -509,9 +661,9 @@ export class GasSim {
       const [a, b] = ids;
       const prod = Object.entries(rx.to);
       for (let i = 0; i < this.n; i++) {
-        if (idOf(i) !== a || this.m[i] <= 0 || (rx.minT !== undefined && this.T[i] < rx.minT)) continue;
+        if (idOf(i) !== a || this.m[i] <= 0 || this.foam[i] || (rx.minT !== undefined && this.T[i] < rx.minT)) continue;
         this.eachNear(i, (j, d2) => {
-          if (this.m[i] <= 0 || this.m[j] <= 0 || idOf(j) !== b) return;
+          if (this.m[i] <= 0 || this.m[j] <= 0 || this.foam[j] || idOf(j) !== b) return;
           // (as much as both have, by the reaction's proportions, at its rate)
           const units = Math.min(this.m[i] / rx.from[a], this.m[j] / rx.from[b]) * Math.min(1, rx.rate * h);
           if (units <= 0) return;
@@ -576,9 +728,18 @@ export class GasSim {
   sync() {
     const K = this.host.kinds();
     const pos = this.pos, col = this.col;
-    let w = 0;
+    let w = 0, fw = 0;
     for (let i = 0; i < this.n; i++) {
       const k = K[this.kind[i]];
+      if (this.foam[i] > 0) {
+        // (foam: white, thinning as it is about to burst)
+        const fc = this.fog[i] || (k.fogCold && this.T[i] < 5) ? 0.9 : 0.97;
+        this.fpos[fw * 3] = this.x[i * 3]; this.fpos[fw * 3 + 1] = this.x[i * 3 + 1]; this.fpos[fw * 3 + 2] = this.x[i * 3 + 2];
+        this.fcol[fw * 4] = fc; this.fcol[fw * 4 + 1] = fc; this.fcol[fw * 4 + 2] = fc;
+        this.fcol[fw * 4 + 3] = 0.35 + 0.5 * Math.min(1, this.foam[i] / 0.6);
+        fw++;
+        continue;
+      }
       let r: number, g: number, b: number, a: number;
       const per = Math.max(1e-6, this.perParcel(this.kind[i], this.T[i]));
       const thick = Math.min(1, this.m[i] / per);
@@ -620,13 +781,16 @@ export class GasSim {
     (this.geo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
     (this.geo.attributes.color as THREE.BufferAttribute).needsUpdate = true;
     this.geo.setDrawRange(0, w);
+    (this.fgeo.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+    (this.fgeo.attributes.color as THREE.BufferAttribute).needsUpdate = true;
+    this.fgeo.setDrawRange(0, fw);
   }
   /** what there is as gas, and on parts as dew or frost: [label, grams, how hot] */
   summary(): { label: string; grams: number; T: number; as: string }[] {
     const K = this.host.kinds();
     const by = new Map<string, { label: string; grams: number; T: number; as: string }>();
     for (let i = 0; i < this.n; i++) {
-      const k = K[this.kind[i]], as = this.bubble[i] ? 'bubbles' : 'gas', key = `${k.id}/${as}`;
+      const k = K[this.kind[i]], as = this.foam[i] > 0 ? 'foam' : this.bubble[i] ? 'bubbles' : 'gas', key = `${k.id}/${as}`;
       const r = by.get(key) ?? { label: gasName(k), grams: 0, T: 0, as };
       r.T = (r.T * r.grams + this.T[i] * this.m[i]) / Math.max(1e-9, r.grams + this.m[i]);
       r.grams += this.m[i];
@@ -644,6 +808,8 @@ export class GasSim {
   dispose() {
     this.geo.dispose();
     (this.points.material as THREE.Material).dispose();
+    this.fgeo.dispose();
+    ((this.points.children[0] as THREE.Points | undefined)?.material as THREE.Material | undefined)?.dispose();
     this.points.removeFromParent();
   }
 }

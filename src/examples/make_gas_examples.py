@@ -68,3 +68,13 @@ parts = [
     fill('soda', 'Baking soda', 'cup', VC_H, VC_T, 6, 'bicarb', 1.5, 3, form='powder'),
 ]
 save(H, 'baking-soda-vinegar.bench', bench('Baking soda and vinegar', parts, [], {}, heatTime=1))
+
+# --- dry ice in warm soapy water: the fog-filled bubbles last as foam that heaps up and spills over
+SB_H, SB_T = 8, 0.25
+parts = [
+    part('beaker', 'cup', 'Beaker', (0, 0, 0), params={"dia": 8, "h": SB_H, "t": SB_T, "material": "glass", "color": "#dfe9f2"}),
+    fill('water', 'Warm water', 'beaker', SB_H, SB_T, 0.02, 'water', 3, 7.4, temp=40),
+    fill('soap', 'Dish soap', 'beaker', SB_H, SB_T, 3.1, 'soap', 0.3, 3),
+    fill('ice', 'Dry ice', 'beaker', SB_H, SB_T, 4.2, 'co2', 1.5, 3, temp=-79),
+]
+save(H, 'dry-ice-foam.bench', bench('Dry ice in soapy water', parts, [], {}, heatTime=1))

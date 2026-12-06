@@ -32,6 +32,7 @@ import ammoniaSmoke from './ammonia-smoke.bench?raw';
 import iodineCrystals from './iodine-crystals.bench?raw';
 import liquidNitrogen from './liquid-nitrogen.bench?raw';
 import bakingSoda from './baking-soda-vinegar.bench?raw';
+import dryIceFoam from './dry-ice-foam.bench?raw';
 
 const FILES: Record<string, string> = {
   'obstacle-rover.ino': obstacleIno, 'esp32-web-switch.ino': espSwitchIno, 'wifi-rover.ino': wifiRoverIno, 'servo-arm.ino': servoArmIno, 'micropython-servo.py': mpyServoPy,
@@ -68,5 +69,6 @@ export const EXAMPLES: { name: string; description: string; text: string }[] = [
   { name: 'White smoke from two liquids (gas)', description: 'Strong ammonia in one dish and hydrochloric acid in the other, in a closed box. Neither fume can be seen, but where they meet in the air they make ammonium chloride: a white smoke that hangs in the middle and settles as a white dust on the walls. Press Run and watch the middle of the box.', text: ammoniaSmoke },
   { name: 'Iodine crystals (heat, gas)', description: 'Dark iodine in a dish on a hot plate, in a clear box. Press Run: violet vapour comes off it long before it melts, fills the box, and grows back into dark crystals on the cool walls and lid. Heat runs 30x faster here.', text: iodineCrystals },
   { name: 'Liquid nitrogen (gas)', description: 'A thin cup of liquid nitrogen at -196 C. Press Run: on the warm cup it rides a film of its own gas and boils gently; once the cup is cold it boils hard. Its gas is cold and heavy and pours out over the rim in a low fog. Grab the cup with the hand and pour it on the steel block.', text: liquidNitrogen },
-  { name: 'Baking soda and vinegar (gas)', description: 'A spoon of baking soda drops into vinegar, in a sealed box. Press Run: it fizzes as the acid turns it into sodium acetate, water and carbon dioxide, and the gauge shows the gas filling the box (about 2 g of it, from 5 percent vinegar). Water menu (P) lists what there is.', text: bakingSoda },
+  { name: 'Baking soda and vinegar (gas)', description: 'A spoon of baking soda drops into vinegar, in a sealed box. Press Run: it fizzes as the acid turns it into sodium acetate, water and carbon dioxide; the bubbles come up faster than they burst, so a foam climbs out of the glass and runs down it, and collapses in a few seconds. The gauge shows the gas filling the box (about 2 g of it, from 5 percent vinegar). Water menu (P) lists what there is.', text: bakingSoda },
+  { name: 'Dry ice in soapy water (gas)', description: 'A lump of dry ice dropped into warm water with a squirt of dish soap. Press Run: the soap makes its bubbles last, so they heap up as a foam full of cold fog, spill over the rim and pile round the glass for most of a minute. Without the soap (delete it), the same bubbles burst at the top.', text: dryIceFoam },
 ];

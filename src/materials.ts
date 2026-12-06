@@ -64,6 +64,10 @@ export interface Substance {
   gasAlpha?: number;
   /** so cold as a gas that the air's own water fogs round it (liquid nitrogen, dry ice) */
   fogCold?: boolean;
+  /** s: how long the bubbles that come up out of it last on top as foam (0: they burst at once, as
+   *  in clean water; vinegar a second or two; soapy water most of a minute). A mix foams like its
+   *  most foaming part, even at 1 % of it. */
+  foam?: number;
 }
 
 /** What two substances make where they meet. `where`: 'gas' two gases in the air (ammonia and
@@ -248,7 +252,7 @@ export const SUBSTANCES: Substance[] = [
   },
   {
     id: 'acetic', molar: 60.05, label: 'Acetic acid', group: 'water', solid: 1.27, liquid: 1.05, melt: 16.6, fusion: 192, boil: 118, vapor: 395,
-    cSolid: 1.5, cLiquid: 2.05, k: 0.0018, visc: 0.0012, color: '#f2f2e6', solidColor: '#f6f6f0', look: 'water', emissivity: 0.9, cohesion: 0.03,
+    cSolid: 1.5, cLiquid: 2.05, k: 0.0018, visc: 0.0012, color: '#f2f2e6', solidColor: '#f6f6f0', look: 'water', emissivity: 0.9, cohesion: 0.03, foam: 1,
     note: 'the acid in vinegar (vinegar is about 5 % of it in water); fizzes with baking soda',
   },
   {
@@ -259,7 +263,12 @@ export const SUBSTANCES: Substance[] = [
   {
     id: 'acetate', molar: 82.03, label: 'Sodium acetate', group: 'salt', solid: 1.53, liquid: 1.45, bulk: 0.9, melt: 324, fusion: 200, boil: 881, vapor: 1500,
     cSolid: 1.2, cLiquid: 1.6, k: 0.006, visc: 0.002, color: '#f6f6f6', powderColor: '#f4f4f4', look: 'matte', emissivity: 0.9, friction: 0.6,
-    dissolvesIn: ['water'], maxIn: 0.55, note: 'what is left in the water after baking soda and vinegar fizz',
+    dissolvesIn: ['water'], maxIn: 0.55, foam: 2, note: 'what is left in the water after baking soda and vinegar fizz',
+  },
+  {
+    id: 'soap', molar: 300, label: 'Dish soap', group: 'water', solid: 1.05, liquid: 1.03, melt: -10, fusion: 200, boil: 250, vapor: 800,
+    cSolid: 2, cLiquid: 3.5, k: 0.0045, visc: 0.4, color: '#6cc35a', solidColor: '#7fd06e', look: 'water', emissivity: 0.9, cohesion: 0.06, foam: 40,
+    note: 'washing-up liquid: a squirt in water makes the bubbles that come up out of it last as foam (baking soda volcano, dry ice bubbles)',
   },
 ];
 
@@ -407,6 +416,7 @@ export interface Kind {
   gasColor: number;
   gasAlpha: number;
   fogCold: boolean;
+  foam: number;
 }
 
 const hex = (s: string | undefined, d: number) => (s && /^#[0-9a-f]{6}$/i.test(s) ? parseInt(s.slice(1), 16) : d);
@@ -505,7 +515,7 @@ export class MaterialTable {
       friction: s.friction ?? 0.6, dissolvesIn: this.mask(s.dissolvesIn), maxIn: s.maxIn ?? 1, color: hex(s.color, 0x888888),
       solidColor: hex(s.solidColor ?? s.color, 0x888888), powderColor: hex(s.powderColor ?? s.solidColor ?? s.color, 0x888888),
       look: s.look ?? 'matte', named: true, note: s.note ?? '',
-      molar: s.molar ?? 50, gasColor: s.gasColor ? hex(s.gasColor, -1) : -1, gasAlpha: s.gasAlpha ?? 0, fogCold: !!s.fogCold,
+      molar: s.molar ?? 50, gasColor: s.gasColor ? hex(s.gasColor, -1) : -1, gasAlpha: s.gasAlpha ?? 0, fogCold: !!s.fogCold, foam: s.foam ?? 0,
     };
   }
 
@@ -540,6 +550,9 @@ export class MaterialTable {
     const s0 = this.subs[parts[0][0]];
     let vS = 0, vL = 0, vB = 0, melt = 0, fus = 0, boil = Infinity, cS = 0, cL = 0, k = 0, lv = 0, em = 0, coh = 0, ex = 0, fr = 0, vap = 0, mol = 0;
     let vol = -1, volB = Infinity;
+    // (a little soap makes it all foam)
+    let foam = 0;
+    for (const [e, w] of parts) foam = Math.max(foam, (this.subs[e].foam ?? 0) * Math.min(1, w / 0.01));
     // (something dissolved in it - baking soda or salt in water, carbon in iron - doesn't lift its
     //  melting point to its own: a solution freezes a little cooler than what it is dissolved in)
     const solventG = this.groupOf(s0.group);
@@ -571,7 +584,7 @@ export class MaterialTable {
       friction: fr, dissolvesIn: this.mask(s0.dissolvesIn), maxIn: s0.maxIn ?? 1,
       color: col((s) => s.color), solidColor: col((s) => s.solidColor ?? s.color), powderColor: col((s) => s.powderColor ?? s.solidColor ?? s.color),
       look: s0.look ?? 'matte', named: false, note: 'a mix worked out from its parts',
-      molar: 1 / Math.max(1e-6, mol), gasColor: -1, gasAlpha: 0, fogCold: false,
+      molar: 1 / Math.max(1e-6, mol), gasColor: -1, gasAlpha: 0, fogCold: false, foam,
     };
   }
 
@@ -765,7 +778,7 @@ export function checkMaterial(x: any, kind: 'substance' | 'mixture', known: (id:
   const ranges: [string, number, number][] = [
     ['solid', 0.05, 25], ['liquid', 0.05, 25], ['bulk', 0.05, 25], ['fusion', 0, 10000], ['vapor', 0, 50000],
     ['cSolid', 0.05, 20], ['cLiquid', 0.05, 20], ['k', 0.0001, 5], ['visc', 0.0001, 1e9], ['viscFall', 0, 5], ['emissivity', 0, 1],
-    ['cohesion', 0, 0.3], ['maxIn', 0, 1], ['expansion', 0, 0.01], ['friction', 0, 1.5], ['molar', 1, 2000], ['gasAlpha', 0, 1],
+    ['cohesion', 0, 0.3], ['maxIn', 0, 1], ['expansion', 0, 0.01], ['friction', 0, 1.5], ['molar', 1, 2000], ['gasAlpha', 0, 1], ['foam', 0, 600],
   ];
   for (const [f, lo, hi] of ranges) if (x[f] !== undefined && !num(x[f], lo, hi)) return `${kind} ${x.id}: ${f} must be a number from ${lo} to ${hi}`;
   const temp = (v: any) => num(v, -273, 5000) || (v && typeof v === 'object' && typeof v.by === 'string' && Array.isArray(v.at) && v.at.length >= 1 && v.at.length <= 16 && v.at.every((p: any) => Array.isArray(p) && num(p[0], 0, 1) && num(p[1], -273, 5000)));

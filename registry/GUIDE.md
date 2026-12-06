@@ -396,6 +396,9 @@ its gas behaves:
   whose vapour pressure is tiny (a smoke, like ammonium chloride's) shows as white specks if
   `gasColor` is white.
 - `"fogCold": true`: its cold gas fogs the air's water (dry ice, liquid nitrogen).
+- `"foam"`: seconds (0-600) the bubbles coming up out of it last on top as foam (needs app
+  0.20.1). Clean water 0, vinegar 1, dish soap 40. A mix foams like its most foaming part, even at
+  1 % of it.
 
 A mixture can have `"typical"`: the share of its main part it is made at when picked from the list
 (hydrochloric acid at 0.37), so it is made at that strength rather than in the middle of its range.

@@ -541,6 +541,7 @@ export class FluidSim {
         return best;
       },
       inLiquid: (px, py, pz) => self.n > 0 && self.nearWater(px, py, pz),
+      liquidAt: (px, py, pz) => (self.n > 0 ? self.liquidKindAt(px, py, pz) : -1),
       partT(rb) {
         if (!rb) return AIR_T;
         if (self.clumps.byBody.has(rb.handle)) return self.clumps.tempOfBody(rb);
@@ -658,9 +659,9 @@ export class FluidSim {
     const gs = this.gas.stat;
     if (this.gas.n || this.gas.deposits.size || gs.made || s.evapG || s.reacted) {
       const g = this.gas.summary();
-      console.info(`[gas] t=${this.time.toFixed(1)} s: ${this.gas.n} parcels (${(s.gasMs / Math.max(1, s.steps)).toFixed(2)} ms a water step); ${g.map((r) => `${r.label} (${r.as}) ${r.grams.toFixed(2)} g at ${Math.round(r.T)} C`).join('; ') || 'none left'}; in the last 5 s: ${gs.made} parcels made, ${s.evapG.toFixed(2)} g evaporated, ${gs.condensed} times it condensed on parts, ${gs.dripped} drips, ${gs.reacted} gas reactions, ${s.reacted.toFixed(2)} reaction units in drops, ${gs.gone} spread away in the room${gs.vented ? `, ${gs.vented} let out of a box` : ''}${s.film ? `; ${s.film} drop-touches rode a film of gas (Leidenfrost) on a surface far above its boiling point` : ''}`);
+      console.info(`[gas] t=${this.time.toFixed(1)} s: ${this.gas.n} parcels (${(s.gasMs / Math.max(1, s.steps)).toFixed(2)} ms a water step); ${g.map((r) => `${r.label} (${r.as}) ${r.grams.toFixed(2)} g at ${Math.round(r.T)} C`).join('; ') || 'none left'}; in the last 5 s: ${gs.made} parcels made, ${s.evapG.toFixed(2)} g evaporated, ${gs.condensed} times it condensed on parts, ${gs.dripped} drips, ${gs.reacted} gas reactions, ${s.reacted.toFixed(2)} reaction units in drops, ${gs.gone} spread away in the room${gs.vented ? `, ${gs.vented} let out of a box` : ''}${s.film ? `; ${s.film} drop-touches rode a film of gas (Leidenfrost) on a surface far above its boiling point` : ''}${gs.foamed ? `; foam: ${gs.foamed} cells made, ${gs.popped} burst, at most ${gs.foamMost} at once, its top at ${gs.foamTop.toFixed(1)} cm high` : ''}`);
       for (const c of this.chambers) console.info(`[gas] ${c.name}: ${(c.pressure / 1000).toFixed(1)} kPa (${(c.pressure / P0).toFixed(2)} atm), gas at ${Math.round(c.gasT)} C, ${c.sealed ? 'sealed' : 'open'}; in it: ${[...c.grams].map(([l, gr]) => `${l} ${gr.toFixed(2)} g`).join(', ') || 'only air'}`);
-      gs.made = 0; gs.condensed = 0; gs.dripped = 0; gs.reacted = 0; gs.gone = 0; gs.vented = 0;
+      gs.made = 0; gs.condensed = 0; gs.dripped = 0; gs.reacted = 0; gs.gone = 0; gs.vented = 0; gs.foamed = 0; gs.popped = 0; gs.foamMost = 0; gs.foamTop = -Infinity;
     }
     s.evapG = 0; s.reacted = 0; s.gasMs = 0; s.film = 0;
     this.surfStat.ms = 0; this.surfStat.count = 0;
@@ -1390,6 +1391,27 @@ export class FluidSim {
         }
     return false;
   };
+
+  /** the kind of the liquid drop nearest this point, within a drop's spacing (-1: none): what a
+   *  bubble rising out of it carries off as foam */
+  private liquidKindAt(px: number, py: number, pz: number) {
+    const inv = 1 / this.h, mask = (1 << this.tableBits) - 1, x = this.x, r2 = this.size * this.size;
+    const ix = Math.floor(px * inv), iy = Math.floor(py * inv), iz = Math.floor(pz * inv);
+    let best = -1, bd = r2;
+    for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++)
+        for (let c = -1; c <= 1; c++) {
+          const cell = ((((ix + a) * 73856093) ^ ((iy + b) * 19349663) ^ ((iz + c) * 83492791)) >>> 0) & mask;
+          for (let k = this.cellStart[cell]; k < this.cellStart[cell + 1]; k++) {
+            const j = this.sorted[k];
+            if (j >= this.n || this.phase[j] !== LIQUID) continue;
+            const j3 = j * 3;
+            const dx = px - x[j3], dy = py - x[j3 + 1], dz = pz - x[j3 + 2], d2 = dx * dx + dy * dy + dz * dz;
+            if (d2 < bd) { bd = d2; best = this.kind[j]; }
+          }
+        }
+    return best;
+  }
 
   /** is this point inside a part? (a spray droplet landing on one) */
   private inPart = (px: number, py: number, pz: number) => {
