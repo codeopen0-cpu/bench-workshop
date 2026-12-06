@@ -33,7 +33,7 @@ export class Stage {
     this.orbit.target.set(0, 3, 0);
     this.orbit.enableDamping = true;
     this.orbit.dampingFactor = 0.12;
-    this.orbit.maxPolarAngle = Math.PI * 0.495; // (set again each frame: keepAboveBench)
+    this.orbit.maxPolarAngle = Math.PI - 0.08; // (below its point and under the bench too: whereCameraIs)
     this.orbit.minDistance = 4;
     this.orbit.maxDistance = 1500;
     // The wheel moves the camera forward and back the way it looks (camera and the point it turns
@@ -69,6 +69,17 @@ export class Stage {
     this.ground.receiveShadow = true;
     this.ground.userData.isGround = true;
     this.scene.add(this.ground);
+    // (the top only shows from above; from below, this faint pane: see-through, not clickable,
+    //  casts and takes no shadows, and the sensors' cameras never look from under the bench)
+    this.underside = new THREE.Mesh(
+      new THREE.PlaneGeometry(4000, 4000),
+      new THREE.MeshBasicMaterial({ color: 0x8fa3c0, transparent: true, opacity: 0.08, depthWrite: false, side: THREE.BackSide }),
+    );
+    this.underside.rotation.x = -Math.PI / 2;
+    this.underside.position.y = -0.01;
+    this.underside.visible = false;
+    this.underside.userData.ghost = true;
+    this.scene.add(this.underside);
     const fine = new THREE.GridHelper(200, 200, 0x343944, 0x30353f);
     (fine.material as THREE.Material).transparent = true;
     (fine.material as THREE.Material).opacity = 0.5;
@@ -136,44 +147,41 @@ export class Stage {
     if (Math.abs(d) < 0.05) d = this.flyLeft;
     const fwd = new THREE.Vector3();
     this.camera.getWorldDirection(fwd);
-    // (not through the bench: stop 1 cm above it)
-    const y = this.camera.position.y + fwd.y * d;
-    if (y < 1 && fwd.y * d < 0) {
-      d = fwd.y ? (1 - this.camera.position.y) / fwd.y : 0;
-      this.flyLeft = 0;
-      this.flyLog.blocked = true;
-    } else this.flyLeft -= d;
+    // (through the bench too: from below it is see-through)
+    this.flyLeft -= d;
     if (!d || !isFinite(d)) return;
     this.flyLog.went += d;
     this.camera.position.addScaledVector(fwd, d);
     this.orbit.target.addScaledVector(fwd, d);
   }
 
-  /** The camera turns round its point (the orbit target) from straight above down to 1 cm above the
-   *  bench, below the point too: with the point on something raised (a double-click frames a part)
-   *  it can look up at it. A fixed 89 deg limit kept it at or above the point's height, so it could
-   *  never look up (2026-12-06). */
-  private keepAboveBench() {
-    const o = this.orbit;
-    const r = Math.max(1e-6, this.camera.position.distanceTo(o.target));
-    const c = Math.max(-1, Math.min(1, (Stage.CAM_LOWEST - o.target.y) / r));
-    o.maxPolarAngle = Math.max(0.05, Math.min(Math.PI - 0.08, Math.acos(c)));
-    const under = this.camera.position.y < o.target.y - 0.5;
-    if (under !== this.wasUnder) {
-      this.wasUnder = under;
-      const p = this.camera.position;
-      console.info(under
-        ? `[camera] now below the point it turns round, looking up (camera at ${p.y.toFixed(1)} cm, the point at ${o.target.y.toFixed(1)} cm)`
-        : `[camera] back above the point it turns round (camera at ${p.y.toFixed(1)} cm)`);
+  /** The camera turns round its point (the orbit target) all the way round, below the point and
+   *  below the bench too: the bench top only shows its top side, so from underneath it is
+   *  see-through (a faint pane and the grid lines say where it is) and builds are seen from below.
+   *  (A fixed 89 deg limit kept the camera at or above the point's height, so after a double-click
+   *  on a raised part it could never look up, 2026-12-06.) */
+  private whereCameraIs() {
+    const p = this.camera.position, o = this.orbit;
+    const underPoint = p.y < o.target.y - 0.5, underBench = p.y < 0;
+    this.underside.visible = underBench;
+    if (underPoint !== this.wasUnderPoint || underBench !== this.wasUnderBench) {
+      this.wasUnderPoint = underPoint;
+      this.wasUnderBench = underBench;
+      console.info(underBench
+        ? `[camera] under the bench (at ${p.y.toFixed(1)} cm): it is see-through from here`
+        : underPoint
+          ? `[camera] below the point it turns round, looking up (camera at ${p.y.toFixed(1)} cm, the point at ${o.target.y.toFixed(1)} cm)`
+          : `[camera] above the point it turns round (camera at ${p.y.toFixed(1)} cm)`);
     }
   }
-  /** how low the camera may go (cm above the bench top) */
-  static CAM_LOWEST = 1;
-  private wasUnder = false;
+  private wasUnderPoint = false;
+  private wasUnderBench = false;
+  /** the bench top seen from below: a faint pane, so it's clear where it is */
+  private underside!: THREE.Mesh;
 
   render() {
     this.fly();
-    this.keepAboveBench();
+    this.whereCameraIs();
     this.orbit.update();
     this.renderer.render(this.scene, this.camera);
   }
