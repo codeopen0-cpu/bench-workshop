@@ -29,7 +29,7 @@ import { FluidSurface, lookMaterial } from './fluidSurface';
 import { Spray, Steam } from './fluidSpray';
 import { ClumpSet, heatColour, type CellIn } from './fluidClumps';
 import type { HeatSim } from './heat';
-import { AIR_T, glow, heatInto, HEAT_BOILED, HEAT_FROZE, HEAT_MELTED, materialTable, MaterialTable, SIGMA, vapourPressure, viscPull, viscosityAt, type Kind } from './materials';
+import { AIR_T, glow, heatInto, HEAT_BOILED, HEAT_FROZE, HEAT_MELTED, materialTable, MaterialTable, SIGMA, vapourPressure, viscPull, viscosityAt, type Kind, type Reaction } from './materials';
 import { GasSim, P0, type Chamber, type GasHost } from './fluidGas';
 
 type R = typeof RAPIER_NS;
@@ -84,6 +84,7 @@ interface Obstacle {
   m: Float64Array;
   /** the body it's on, if water can push that (a free body), and that body's motion */
   body: number;
+  rb: RigidBody | null;
   /** a world box round it (grown by a drop) */
   lo: [number, number, number];
   hi: [number, number, number];
@@ -147,6 +148,8 @@ const MIX_RATE = 1.2, DISSOLVE_SAME = 0.06, DISSOLVE_INTO = 0.25;
 /** evaporation: g per cm2 per s when the air over it holds none of it and its vapour pressure is a
  *  whole atmosphere (hot water just under boiling loses about a gram a minute from a mug) */
 const EVAP = 0.0012;
+/** cm: the grid the gas's search for what it is shut in uses for the parts round it */
+const SOLID_GRID = 3;
 
 export class FluidSim {
   readonly size: number;
@@ -247,6 +250,8 @@ export class FluidSim {
   readonly gas: GasSim;
   /** the sealed boxes (sim.ts fills this in from the Chamber parts) */
   chambers: Chamber[] = [];
+  /** a body's part's name, for messages (set by the sim) */
+  nameOf: ((rb: RigidBody) => string) | null = null;
   /** solid pieces: castings, ice, blocks put in before the run */
   readonly clumps: ClumpSet;
   /** heat in the parts (hot plates, furnaces, moulds), if the run has any */
@@ -257,7 +262,7 @@ export class FluidSim {
   private vPre: Float64Array;
   private runRoot: THREE.Group;
   // what it did (for the log)
-  private stat = { ms: 0, steps: 0, pushes: 0, lost: 0, poured: 0, capTold: false, lastLog: 0, maxSpeed: 0, kicks: 0, melted: 0, froze: 0, boiled: 0, boiledG: 0, mixed: 0, dissolved: 0, merged: 0, split: 0, pieces: 0, torn: 0, sorted: 0, drained: 0, evapG: 0, reacted: 0, gasMs: 0, film: 0 };
+  private stat = { ms: 0, steps: 0, pushes: 0, lost: 0, poured: 0, capTold: false, lastLog: 0, maxSpeed: 0, kicks: 0, melted: 0, froze: 0, boiled: 0, boiledG: 0, mixed: 0, dissolved: 0, merged: 0, split: 0, pieces: 0, torn: 0, sorted: 0, drained: 0, evapG: 0, reacted: 0, gasMs: 0, film: 0, burnedG: 0, lit: 0, burnFrom: '' };
   time = 0;
   /** solver passes each water step */
   iters = ITERS;
@@ -540,6 +545,65 @@ export class FluidSim {
         for (let q = 0; q < self.global.length; q++) test(self.global[q]);
         return best;
       },
+      solidsAround(lo, hi) {
+        self.sobs = [];
+        self.sglobal = [];
+        self.sgrid.clear();
+        self.collectInto(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2], SOLID_GRID, self.sobs, self.sglobal, self.sgrid, () => -1);
+        return self.sobs.length;
+      },
+      solid(px0, py0, pz0, out, skip, shift) {
+        let best = Infinity;
+        const test = (oi: number) => {
+          const o = self.sobs[oi];
+          if (skip && o.rb && o.rb.handle === skip.handle) return;
+          // (a body taken as moved by `shift`: the point is looked at from where it would be)
+          let px = px0, py = py0, pz = pz0;
+          if (shift && o.rb && o.rb.handle === shift.rb.handle) { px -= shift.x; py -= shift.y; pz -= shift.z; }
+          if (px < o.lo[0] - 0.5 || px > o.hi[0] + 0.5 || py < o.lo[1] - 0.5 || py > o.hi[1] + 0.5 || pz < o.lo[2] - 0.5 || pz > o.hi[2] + 0.5) return;
+          const d = self.sdf(o, px, py, pz);
+          if (d < best) { best = d; if (out) { out.nx = self.nx; out.ny = self.ny; out.nz = self.nz; out.rb = o.rb; } }
+        };
+        const s = SOLID_GRID;
+        const cell = (x: number, y: number, z: number) => ((Math.floor(x / s) & 1023) << 20) | ((Math.floor(y / s) & 1023) << 10) | (Math.floor(z / s) & 1023);
+        const list = self.sgrid.get(cell(px0, py0, pz0));
+        if (list) for (let q = 0; q < list.length; q++) test(list[q]);
+        // (and the moved body's own shapes, from the grid cell its point is in)
+        if (shift) {
+          const l2 = self.sgrid.get(cell(px0 - shift.x, py0 - shift.y, pz0 - shift.z));
+          if (l2 && l2 !== list) for (let q = 0; q < l2.length; q++) { const o = self.sobs[l2[q]]; if (o.rb && o.rb.handle === shift.rb.handle && !(list && list.includes(l2[q]))) test(l2[q]); }
+        }
+        for (let q = 0; q < self.sglobal.length; q++) test(self.sglobal[q]);
+        return best;
+      },
+      blocked(rb, ux, uy, uz) {
+        const w = self.world;
+        let hit = false;
+        for (let i = 0; i < rb.numColliders() && !hit; i++) {
+          const c = rb.collider(i);
+          w.contactPairsWith(c, (o) => {
+            if (hit) return;
+            const orb = o.parent();
+            if (orb && orb.handle === rb.handle) return;
+            if (orb && orb.isDynamic() && orb.mass() < 5 * rb.mass()) return;
+            w.contactPair(c, o, (man, flipped) => {
+              if (hit || man.numContacts() === 0) return;
+              const n = man.normal();
+              // (the normal points from the first collider to the second: from this body into the other)
+              const f = flipped ? -1 : 1;
+              if ((n.x * ux + n.y * uy + n.z * uz) * f > 0.5) hit = true;
+            });
+          });
+        }
+        return hit;
+      },
+      log: (msg, level) => self.log(msg, level),
+      puff: (px, py, pz, r, g, b) => self.steam.puff(px, py, pz, 6, r, g, b),
+      nameOf: (rb) => {
+        const c = self.clumps.byBody.get(rb.handle);
+        if (c) return `a piece of ${self.table.kinds[c.kind[0]]?.label ?? 'solid'}`;
+        return self.nameOf?.(rb) ?? 'a part';
+      },
       inLiquid: (px, py, pz) => self.n > 0 && self.nearWater(px, py, pz),
       liquidAt: (px, py, pz) => (self.n > 0 ? self.liquidKindAt(px, py, pz) : -1),
       partT(rb) {
@@ -651,8 +715,8 @@ export class FluidSim {
       if (s.melted || s.froze || s.boiled || s.mixed || s.dissolved || s.merged || s.split || s.pieces)
         console.info(`[fluid] in the last 5 s: ${s.melted} drops melted, ${s.froze} froze, ${s.boiled} boiled away (${s.boiledG.toFixed(2)} g, ${this.steam.made} steam puffs), ${s.mixed} drops' mixes changed, ${s.dissolved} grains dissolved, ${s.merged} drops ran together, ${s.split} split, ${s.pieces} lumps became solid pieces${s.torn ? `, ${s.torn} frozen lumps pulled out of shape (made again as they were)` : ''}${s.sorted ? `, ${s.sorted} times a lighter liquid rose past a heavier one` : ''}`);
       const cs = this.clumps.stat;
-      if (this.clumps.clumps.length || cs.made || cs.meltedOff) console.info(`[fluid] solid pieces: ${this.clumps.describe().join('; ') || 'none'}${cs.meltedOff ? `; ${cs.meltedOff} cells melted off as drops` : ''}${cs.split ? `; ${cs.split} broke off` : ''}`);
-      cs.made = 0; cs.meltedOff = 0; cs.split = 0;
+      if (this.clumps.clumps.length || cs.made || cs.meltedOff) console.info(`[fluid] solid pieces: ${this.clumps.describe().join('; ') || 'none'}${cs.meltedOff ? `; ${cs.meltedOff} cells melted off as drops` : ''}${cs.split ? `; ${cs.split} broke off` : ''}${cs.sublimedG ? `; ${cs.sublimedG.toFixed(3)} g turned straight to gas` : ''}`);
+      cs.made = 0; cs.meltedOff = 0; cs.split = 0; cs.sublimedG = 0;
       this.steam.made = 0;
     }
     // the gas: how much, where it went, the sealed boxes' pressures
@@ -660,10 +724,13 @@ export class FluidSim {
     if (this.gas.n || this.gas.deposits.size || gs.made || s.evapG || s.reacted) {
       const g = this.gas.summary();
       console.info(`[gas] t=${this.time.toFixed(1)} s: ${this.gas.n} parcels (${(s.gasMs / Math.max(1, s.steps)).toFixed(2)} ms a water step); ${g.map((r) => `${r.label} (${r.as}) ${r.grams.toFixed(2)} g at ${Math.round(r.T)} C`).join('; ') || 'none left'}; in the last 5 s: ${gs.made} parcels made, ${s.evapG.toFixed(2)} g evaporated, ${gs.condensed} times it condensed on parts, ${gs.dripped} drips, ${gs.reacted} gas reactions, ${s.reacted.toFixed(2)} reaction units in drops, ${gs.gone} spread away in the room${gs.vented ? `, ${gs.vented} let out of a box` : ''}${s.film ? `; ${s.film} drop-touches rode a film of gas (Leidenfrost) on a surface far above its boiling point` : ''}${gs.foamed ? `; foam: ${gs.foamed} cells made, ${gs.popped} burst, at most ${gs.foamMost} at once, its top at ${gs.foamTop.toFixed(1)} cm high` : ''}`);
+      if (s.burnedG > 0) console.info(`[fluid] burning: ${s.burnFrom}; ${s.burnedG.toFixed(2)} g burned in the last 5 s, ${s.lit} grains set alight by their neighbours`);
+      const sh = this.gas.shut.report();
+      if (sh) console.info(`[gas] ${sh}`);
       for (const c of this.chambers) console.info(`[gas] ${c.name}: ${(c.pressure / 1000).toFixed(1)} kPa (${(c.pressure / P0).toFixed(2)} atm), gas at ${Math.round(c.gasT)} C, ${c.sealed ? 'sealed' : 'open'}; in it: ${[...c.grams].map(([l, gr]) => `${l} ${gr.toFixed(2)} g`).join(', ') || 'only air'}`);
       gs.made = 0; gs.condensed = 0; gs.dripped = 0; gs.reacted = 0; gs.gone = 0; gs.vented = 0; gs.foamed = 0; gs.popped = 0; gs.foamMost = 0; gs.foamTop = -Infinity;
     }
-    s.evapG = 0; s.reacted = 0; s.gasMs = 0; s.film = 0;
+    s.evapG = 0; s.reacted = 0; s.gasMs = 0; s.film = 0; s.burnedG = 0; s.lit = 0; s.burnFrom = '';
     this.surfStat.ms = 0; this.surfStat.count = 0;
     s.ms = 0; s.steps = 0; s.pushes = 0; s.lost = 0; s.poured = 0; s.maxSpeed = 0; s.kicks = 0;
     s.melted = 0; s.froze = 0; s.boiled = 0; s.boiledG = 0; s.mixed = 0; s.dissolved = 0; s.merged = 0; s.split = 0; s.pieces = 0; s.torn = 0; s.sorted = 0;
@@ -819,6 +886,8 @@ export class FluidSim {
     //    freezing, boiling
     const sp = this.heat?.speed ?? 1;
     if (heat) this.heatStep(dt, dt * sp);
+    // 6b. what burns (black powder): hot enough, it goes up as hot gas and smoke, lighting its neighbours
+    if (this.table.reactions.some((r) => r.where === 'burn')) this.burnStep(dt);
     // 7. mixing: drops of one group running together, grains dissolving (every few steps: slow anyway)
     if ((mix || solid || this.mayReact()) && this.stepCount % (this.stepsPer * 4) === 0) this.mixStep(dt * 4 * sp);
     // 8. two liquids, the lighter under the heavier: they change places (oil comes up through water)
@@ -1051,7 +1120,6 @@ export class FluidSim {
 
   /** every collider near the drops this step: where it is, how it moves, and the grid of which is where */
   private gather(lox: number, loy: number, loz: number, hix: number, hiy: number, hiz: number, dt: number) {
-    const R = this.R;
     const m = this.h + this.rad + 1;
     lox -= m; loy -= m; loz -= m; hix += m; hiy += m; hiz += m;
     this.obs = [];
@@ -1059,6 +1127,22 @@ export class FluidSim {
     this.bodies = [];
     this.bodyIdx.clear();
     this.grid.clear();
+    this.collectInto(lox, loy, loz, hix, hiy, hiz, this.gridSize, this.obs, this.global, this.grid, (rb) => {
+      let bi = this.bodyIdx.get(rb.handle) ?? -1;
+      if (bi < 0) {
+        const lv = rb.linvel(), av = rb.angvel(), c = rb.worldCom();
+        bi = this.bodies.length;
+        this.bodies.push({ rb, free: rb.isDynamic(), v: [lv.x, lv.y, lv.z], w: [av.x, av.y, av.z], com: [c.x, c.y, c.z], J: [0, 0, 0], T: [0, 0, 0] });
+        this.bodyIdx.set(rb.handle, bi);
+      }
+      return bi;
+    });
+    void dt;
+  }
+  /** the colliders in a world box, into a list and a grid of cells `s` across (one too big for the
+   *  grid goes in `global`, met everywhere); `bodyOf` numbers each one's body */
+  private collectInto(lox: number, loy: number, loz: number, hix: number, hiy: number, hiz: number, s: number, obs: Obstacle[], global: number[], grid: Map<number, number[]>, bodyOf: (rb: RigidBody) => number) {
+    const R = this.R;
     const cols: Collider[] = [];
     this.world.collidersWithAabbIntersectingAabb(
       { x: (lox + hix) / 2, y: (loy + hiy) / 2, z: (loz + hiz) / 2 },
@@ -1110,38 +1194,31 @@ export class FluidSim {
       if (hi[0] < lox || lo[0] > hix || hi[1] < loy || lo[1] > hiy || hi[2] < loz || lo[2] > hiz) continue;
       // the body it's on, and how that moves
       const rb = col.parent();
-      let bi = -1;
-      if (rb) {
-        bi = this.bodyIdx.get(rb.handle) ?? -1;
-        if (bi < 0) {
-          const lv = rb.linvel(), av = rb.angvel(), c = rb.worldCom();
-          bi = this.bodies.length;
-          this.bodies.push({ rb, free: rb.isDynamic(), v: [lv.x, lv.y, lv.z], w: [av.x, av.y, av.z], com: [c.x, c.y, c.z], J: [0, 0, 0], T: [0, 0, 0] });
-          this.bodyIdx.set(rb.handle, bi);
-        }
-      }
-      const oi = this.obs.length;
-      this.obs.push({ col, kind: sh.kind, a: sh.a, b: sh.b, c: sh.c, t, m: mm, body: bi, lo, hi });
-      // into the grid (only over where the drops are; a huge one, like the bench top, is met everywhere)
-      const s = this.gridSize;
+      const bi = rb ? bodyOf(rb) : -1;
+      const oi = obs.length;
+      obs.push({ col, kind: sh.kind, a: sh.a, b: sh.b, c: sh.c, t, m: mm, body: bi, rb: rb ?? null, lo, hi });
+      // into the grid (only over the box asked about; a huge one, like the bench top, is met everywhere)
       const x0 = Math.floor(Math.max(lo[0], lox) / s), x1 = Math.floor(Math.min(hi[0], hix) / s);
       const y0 = Math.floor(Math.max(lo[1], loy) / s), y1 = Math.floor(Math.min(hi[1], hiy) / s);
       const z0 = Math.floor(Math.max(lo[2], loz) / s), z1 = Math.floor(Math.min(hi[2], hiz) / s);
       if ((x1 - x0 + 1) * (y1 - y0 + 1) * (z1 - z0 + 1) > 4096) {
-        this.global.push(oi);
+        global.push(oi);
         continue;
       }
       for (let ix = x0; ix <= x1; ix++)
         for (let iy = y0; iy <= y1; iy++)
           for (let iz = z0; iz <= z1; iz++) {
             const k = ((ix & 1023) << 20) | ((iy & 1023) << 10) | (iz & 1023);
-            const l = this.grid.get(k);
+            const l = grid.get(k);
             if (l) l.push(oi);
-            else this.grid.set(k, [oi]);
+            else grid.set(k, [oi]);
           }
     }
-    void dt;
   }
+  /** the parts round the gas, for finding what it is shut in (wider than the drops' own) */
+  private sobs: Obstacle[] = [];
+  private sglobal: number[] = [];
+  private sgrid = new Map<number, number[]>();
 
   // the signed distance from a point to an obstacle's surface (inside: below 0), and the way out
   private nx = 0;
@@ -2090,6 +2167,101 @@ export class FluidSim {
         if (m[i] < 0.15 * this.nominal(i)) this.kill[i] = 1;
       }
     }
+  }
+
+  // ------------------------------------------------------------------------------ burning
+
+  /** what a kind of drop burns as (its burn reaction, the substance that burns, and the kinds that
+   *  come of it with their shares), or null */
+  private burnInfo = new Map<number, { r: Reaction; e: number; to: [number, number][] } | null>();
+  private burnOf(kind: number) {
+    let b = this.burnInfo.get(kind);
+    if (b !== undefined) return b;
+    b = null;
+    const c = this.table.kinds[kind].comp;
+    for (const r of this.table.reactions) {
+      if (r.where !== 'burn') continue;
+      const [id, w] = Object.entries(r.from)[0];
+      const e = this.table.subIndex(id);
+      if (e < 0 || !(c[e] > 0)) continue;
+      const to: [number, number][] = [];
+      for (const [pid, pw] of Object.entries(r.to)) { const k = this.table.subIndex(pid); if (k >= 0) to.push([k, pw / w]); }
+      b = { r, e, to };
+      break;
+    }
+    this.burnInfo.set(kind, b);
+    return b;
+  }
+  /** drops of something that burns, at or above the temperature it catches at: a share of it (its
+   *  reaction's rate) burns this step. What comes of it goes into the air at the flame's temperature
+   *  (the gas, and the smoke); the heat sets alight the grains touching it. */
+  private burnStep(dt: number) {
+    const n = this.n, K = this.table.kinds, E = this.table.count, x = this.x, T = this.T, m = this.m, comp = this.comp;
+    const r2 = (1.6 * this.size) ** 2;
+    const lightNext: number[] = [];
+    for (let i = 0; i < n; i++) {
+      if (this.kill[i]) continue;
+      const b = this.burnOf(this.kind[i]);
+      if (!b || T[i] < (b.r.minT ?? 0)) continue;
+      const g0 = comp[i * E + b.e] * m[i];
+      if (!(g0 > 1e-9)) continue;
+      const i3 = i * 3;
+      // (the last crumb of it goes all at once)
+      let burn = g0 * Math.min(1, b.r.rate * dt);
+      if (g0 - burn < 0.15 * this.nominal(i) * comp[i * E + b.e]) burn = g0;
+      const flame = Math.min(2500, Math.max(T[i], AIR_T) + b.r.heat / 1.2);
+      for (const [k, share] of b.to) {
+        const gm = burn * share;
+        if (gm > 0) this.gas.add(x[i3], x[i3 + 1] + this.rad * 0.5, x[i3 + 2], k, flame, gm, this.v[i3], this.v[i3 + 1] + 6, this.v[i3 + 2], K[k].gasColor >= 0 ? 0.0012 : 0.004);
+      }
+      if (!this.stat.burnFrom) this.stat.burnFrom = `${K[this.kind[i]].label} caught at (${x[i3].toFixed(1)}, ${x[i3 + 1].toFixed(1)}, ${x[i3 + 2].toFixed(1)}), ${Math.round(T[i])} C`;
+      this.stat.burnedG += burn;
+      // a flash of flame
+      if (this.rnd() < 0.35) this.steam.puff(x[i3], x[i3 + 1] + this.rad, x[i3 + 2], 40, 1, 0.55 + this.rnd() * 0.25, 0.15);
+      // what is left of the drop
+      const left = m[i] - burn;
+      if (left < 0.1 * this.nominal(i) || comp[i * E + b.e] > 0.999) {
+        if (left > 1e-9 && comp[i * E + b.e] <= 0.999) {
+          // (what wasn't the burning part: left as a crumb, in the air as smoke)
+          for (let e = 0; e < E; e++) if (e !== b.e && comp[i * E + e] > 0) this.gas.add(x[i3], x[i3 + 1], x[i3 + 2], e, flame, comp[i * E + e] * m[i]);
+        }
+        m[i] = Math.max(0, left);
+        if (m[i] < 0.15 * this.nominal(i)) this.kill[i] = 1;
+      } else {
+        for (let e = 0; e < E; e++) comp[i * E + e] = (comp[i * E + e] * m[i] - (e === b.e ? burn : 0)) / left;
+        m[i] = left;
+        this.changed[i] = 1;
+      }
+      // (it stays alight while there is any left; the grains touching it catch)
+      T[i] = Math.max(T[i], (b.r.minT ?? 0) + 400);
+      const base = i * MAXN;
+      for (let q = 0; q < this.nc[i]; q++) {
+        const j = this.nb[base + q];
+        if (this.kill[j]) continue;
+        const bj = this.burnOf(this.kind[j]);
+        if (!bj || T[j] >= (bj.r.minT ?? 0)) continue;
+        const j3 = j * 3, dx = x[j3] - x[i3], dy = x[j3 + 1] - x[i3 + 1], dz = x[j3 + 2] - x[i3 + 2];
+        if (dx * dx + dy * dy + dz * dz < r2) lightNext.push(j);
+      }
+    }
+    for (const j of lightNext) {
+      const bj = this.burnOf(this.kind[j]);
+      if (bj && T[j] < (bj.r.minT ?? 0)) { T[j] = (bj.r.minT ?? 0) + 1; this.stat.lit++; }
+    }
+  }
+  /** a spark at a point (an igniter): what burns within r of it catches. Returns how many drops caught. */
+  ignite(px: number, py: number, pz: number, r: number) {
+    let lit = 0;
+    const r2 = r * r;
+    for (let i = 0; i < this.n; i++) {
+      const b = this.burnOf(this.kind[i]);
+      if (!b || this.kill[i]) continue;
+      const i3 = i * 3, dx = this.x[i3] - px, dy = this.x[i3 + 1] - py, dz = this.x[i3 + 2] - pz;
+      if (dx * dx + dy * dy + dz * dz > r2) continue;
+      if (this.T[i] < (b.r.minT ?? 0)) { this.T[i] = (b.r.minT ?? 0) + 1; lit++; }
+    }
+    this.steam.puff(px, py, pz, 30, 1, 0.8, 0.3);
+    return lit;
   }
 
   /** whether what boils off it rises as a steam cloud: its gas, just boiled, lighter than the air

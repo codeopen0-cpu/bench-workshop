@@ -266,6 +266,9 @@ export interface PartBuild {
    *  lid down until the gas inside pushes harder than `burst` kPa over the air's pressure (0: the lid
    *  only rests there, held by its weight) */
   chamber?: { body: string; lid?: string; seat?: V3; centre: V3; half: V3; burst: number };
+  /** an igniter (sim.ts ignite): a hot tip at `tip` (in `body`'s frame) that sets alight what burns
+   *  within `r` cm of it when it fires; `delay`: it fires by itself that many seconds into the run */
+  igniter?: { body: string; tip: V3; r: number; delay?: number };
 }
 
 export interface PartType {

@@ -395,6 +395,12 @@ export class Sim {
 
     // water (fluid.ts): poured from the hand while running, and the water parts, filled with drops
     this.fluid = new FluidSim(R, this.world, runRoot, log, water, STEP, 2);
+    this.fluid.nameOf = (rb) => {
+      const g = this.groups.find((x) => x.rb.handle === rb.handle);
+      if (!g) return 'a part';
+      const names = [...new Set(g.members.map((m) => m.view.inst.name))];
+      return `"${names[0]}"${names.length > 1 ? ` (glued to ${names.length - 1} more)` : ''}`;
+    };
     const blocks = water.blocks.flatMap((v) => {
       const d = v.build.water;
       if (!d) return [];
@@ -410,6 +416,7 @@ export class Sim {
     this.heat = new HeatSim(this.world, log, (rb) => this.pieceInfo(rb), heaters, water.heatSpeed ?? 1);
     this.fluid.heat = this.heat;
     this.setupChambers();
+    this.setupIgniters();
 
     // 4. drawing: every body moves to runRoot and follows its group from now on
     for (const g of this.groups) for (const m of g.members) runRoot.attach(m.obj);
@@ -1030,6 +1037,33 @@ export class Sim {
     return this.grab.local.clone().applyQuaternion(new THREE.Quaternion(q.x, q.y, q.z, q.w)).add(new THREE.Vector3(p.x, p.y, p.z));
   }
 
+  // ---------------------------------------------------------------------------------- igniters
+  /** the Igniter parts: where each one's hot tip is on its rigid piece */
+  private igniters: { uid: string; name: string; rb: RAPIER_NS.RigidBody; tip: THREE.Vector3; r: number; delay: number; timed: boolean; fired: number }[] = [];
+  private setupIgniters() {
+    for (const g of this.groups) for (const m of g.members) {
+      const ig = m.view.build.igniter;
+      if (!ig || m.body !== ig.body) continue;
+      this.igniters.push({
+        uid: m.view.inst.uid, name: m.view.inst.name, rb: g.rb,
+        tip: new THREE.Vector3(...ig.tip).applyQuaternion(m.offRot).add(m.offPos),
+        r: ig.r, delay: ig.delay ?? 0, timed: false, fired: 0,
+      });
+      console.info(`[burn] ${m.view.inst.name}: an igniter${ig.delay ? `, set to fire ${ig.delay} s into the run` : ''} (its Fire button in the run panel, or 2.5 V or more across its + and - pins)`);
+    }
+  }
+  /** an igniter fires: what burns within reach of its tip catches */
+  ignite(uid: string, why: string) {
+    const ig = this.igniters.find((x) => x.uid === uid);
+    if (!ig || !this.world.bodies.contains(ig.rb.handle)) return 0;
+    const t = ig.rb.translation(), r = ig.rb.rotation();
+    const p = ig.tip.clone().applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w)).add(new THREE.Vector3(t.x, t.y, t.z));
+    const lit = this.fluid.ignite(p.x, p.y, p.z, ig.r);
+    ig.fired++;
+    this.log(lit ? `burn: "${ig.name}" fired (${why}): ${lit} grains caught` : `burn: "${ig.name}" fired (${why}), but nothing that burns is within ${ig.r} cm of its tip`, lit ? 'info' : 'warn');
+    return lit;
+  }
+
   // ---------------------------------------------------------------------------------- sealed boxes
   /** the Chamber parts: each box's inside (for the gas), its lid, latches and gauge */
   /** how far a lid can be off its seat (cm) and still keep the gas in */
@@ -1372,6 +1406,7 @@ export class Sim {
     if (this.mech.items.length) this.mech.after(STEP);
     this.elastic.afterStep();
     this.fluid.afterStep();
+    if (this.stepCount % 2 === 0) this.fastPiecesCcd();
     if (this.stepCount % 2 === 1) this.heat.step(STEP * 2);
     this.time += STEP;
     if (++this.stepCount % 12 === 0) this.refreshStaleContacts();
@@ -1381,6 +1416,23 @@ export class Sim {
   }
 
   private stepCount = 0;
+  private ccdOn = new Set<number>();
+  private ccdTold = 0;
+  /** A piece knocked to several m/s moves more than a cm a step and could pass through a thin part
+   *  between two steps. A piece faster than 4 m/s gets swept collision checks from then on (cannon
+   *  tower blocks hit at 18 m/s, 2026-12-06). */
+  private fastPiecesCcd() {
+    for (const g of this.byKey.values()) {
+      const rb = g.rb;
+      if (g.fixed || this.ccdOn.has(rb.handle) || !rb.isDynamic()) continue;
+      const v = rb.linvel();
+      if (v.x * v.x + v.y * v.y + v.z * v.z < 400 * 400) continue;
+      this.ccdOn.add(rb.handle);
+      if (rb.isCcdEnabled()) continue;
+      rb.enableCcd(true);
+      if (this.ccdTold++ < 5) console.info(`[sim] "${this.colliderOwner.get(rb.collider(0)?.handle ?? -1) ?? '?'}" got going at ${(Math.hypot(v.x, v.y, v.z) / 100).toFixed(1)} m/s: swept collision checks on, so it cannot pass through thin parts`);
+    }
+  }
   private staleFixed = new Map<string, number>();
   private staleTold = 0;
   /** The physics engine keeps each contact from step to step and only nudges it while the two

@@ -71,12 +71,14 @@ export interface Substance {
 }
 
 /** What two substances make where they meet. `where`: 'gas' two gases in the air (ammonia and
- *  hydrogen chloride: smoke), 'liquid' both in one drop (baking soda in vinegar: fizz). Amounts are grams per
- *  "unit" (their molar masses), so what goes in weighs what comes out. */
+ *  hydrogen chloride: smoke), 'liquid' both in one drop (baking soda in vinegar: fizz), 'burn' one
+ *  substance on its own once it is as hot as minT (black powder: its products come off hot, and its
+ *  heat sets alight the grains touching it). Amounts are grams per "unit" (their molar masses), so
+ *  what goes in weighs what comes out. */
 export interface Reaction {
   id: string;
   label: string;
-  where: 'gas' | 'liquid';
+  where: 'gas' | 'liquid' | 'burn';
   from: Record<string, number>;
   to: Record<string, number>;
   /** how fast, per second (share of what could react) */
@@ -270,6 +272,20 @@ export const SUBSTANCES: Substance[] = [
     cSolid: 2, cLiquid: 3.5, k: 0.0045, visc: 0.4, color: '#6cc35a', solidColor: '#7fd06e', look: 'water', emissivity: 0.9, cohesion: 0.06, foam: 40,
     note: 'washing-up liquid: a squirt in water makes the bubbles that come up out of it last as foam (baking soda volcano, dry ice bubbles)',
   },
+  // --- things that burn
+  {
+    // (bought ready made, as a powder: it doesn't melt or boil, it burns)
+    id: 'blackpowder', molar: 100, label: 'Black powder (gunpowder)', group: 'powder', solid: 1.7, liquid: 1.7, bulk: 0.95, melt: 2000, fusion: 200, boil: 3000, vapor: 3000,
+    cSolid: 1.1, cLiquid: 1.2, k: 0.003, visc: 0.01, color: '#2a2a2a', powderColor: '#2b2b2d', look: 'matte', emissivity: 0.95, friction: 0.55,
+    note: 'ready-made black powder: catches at about 300 C (an igniter, a flame, a hot plate) and burns in a flash into hot gas and white smoke. Shut in (a bore with a ball in it), its gas pushes',
+  },
+  {
+    // (the white smoke and the fouling it leaves: what black powder's potassium ends up as)
+    id: 'potash', molar: 138.2, label: 'Potassium carbonate (powder smoke)', group: 'salt', solid: 2.43, liquid: 1.9, bulk: 0.9, melt: 891, fusion: 230, boil: 3000, vapor: 2000,
+    cSolid: 0.9, cLiquid: 1.2, k: 0.006, visc: 0.003, color: '#ededea', powderColor: '#efefec', look: 'matte', emissivity: 0.9, friction: 0.6,
+    dissolvesIn: ['water'], maxIn: 0.5, gasColor: '#e9e9e4', gasAlpha: 0.6,
+    note: 'the thick white smoke black powder makes; it settles as a white dust',
+  },
 ];
 
 /** The reactions built in. */
@@ -284,6 +300,12 @@ export const REACTIONS: Reaction[] = [
     // (NaHCO3 + CH3COOH -> CH3COONa + H2O + CO2: 84 + 60 = 82 + 18 + 44)
     from: { bicarb: 84.01, acetic: 60.05 }, to: { acetate: 82.03, water: 18.02, co2: 44.01 }, rate: 1.5, heat: -130,
     note: 'NaHCO3 + CH3COOH -> CH3COONa + H2O + CO2 (the carbon dioxide comes off as bubbles)',
+  },
+  {
+    id: 'black-powder-burn', label: 'Black powder burns', where: 'burn',
+    // (about 44 % of it comes off as gas, at about 2000 C; the rest as smoke and fouling)
+    from: { blackpowder: 100 }, to: { co2: 32, nitrogen: 12, potash: 56 }, rate: 40, heat: 2800, minT: 300,
+    note: 'burns fast once it is at about 300 C: hot carbon dioxide and nitrogen, and white smoke',
   },
 ];
 
@@ -808,7 +830,7 @@ export function checkReaction(x: any, known: (id: string) => boolean): string | 
   if (!x || typeof x !== 'object') return 'a reaction must be an object';
   if (typeof x.id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(x.id)) return 'reaction id must be 1-40 of a-z, 0-9, -';
   if (typeof x.label !== 'string' || !x.label || x.label.length > 80) return `reaction ${x.id}: label must be 1-80 characters`;
-  if (!['gas', 'liquid'].includes(x.where)) return `reaction ${x.id}: where must be gas or liquid`;
+  if (!['gas', 'liquid', 'burn'].includes(x.where)) return `reaction ${x.id}: where must be gas, liquid or burn`;
   for (const side of ['from', 'to']) {
     const o = x[side];
     if (!o || typeof o !== 'object' || !Object.keys(o).length || Object.keys(o).length > 4) return `reaction ${x.id}: ${side} lists 1-4 substances with their grams`;
@@ -817,7 +839,8 @@ export function checkReaction(x: any, known: (id: string) => boolean): string | 
       if (!num(g, 0.001, 10000)) return `reaction ${x.id}: ${id} must be 0.001 to 10000 g`;
     }
   }
-  if (x.where !== 'liquid' && Object.keys(x.from).length !== 2) return `reaction ${x.id}: a ${x.where} reaction takes exactly 2 substances`;
+  if (x.where === 'gas' && Object.keys(x.from).length !== 2) return `reaction ${x.id}: a gas reaction takes exactly 2 substances`;
+  if (x.where === 'burn' && (Object.keys(x.from).length !== 1 || x.minT === undefined)) return `reaction ${x.id}: a burn reaction takes exactly 1 substance, and minT (the temperature it catches at)`;
   const a = Object.values(x.from as Record<string, number>).reduce((s, v) => s + v, 0), b = Object.values(x.to as Record<string, number>).reduce((s, v) => s + v, 0);
   if (Math.abs(a - b) > 0.02 * a) return `reaction ${x.id}: what comes out (${b} g) must weigh what goes in (${a} g)`;
   if (!num(x.rate, 0.001, 100)) return `reaction ${x.id}: rate must be 0.001 to 100 per second`;

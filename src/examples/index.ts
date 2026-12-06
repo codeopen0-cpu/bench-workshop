@@ -33,6 +33,7 @@ import iodineCrystals from './iodine-crystals.bench?raw';
 import liquidNitrogen from './liquid-nitrogen.bench?raw';
 import bakingSoda from './baking-soda-vinegar.bench?raw';
 import dryIceFoam from './dry-ice-foam.bench?raw';
+import cannon from './cannon.bench?raw';
 
 const FILES: Record<string, string> = {
   'obstacle-rover.ino': obstacleIno, 'esp32-web-switch.ino': espSwitchIno, 'wifi-rover.ino': wifiRoverIno, 'servo-arm.ino': servoArmIno, 'micropython-servo.py': mpyServoPy,
@@ -71,4 +72,5 @@ export const EXAMPLES: { name: string; description: string; text: string }[] = [
   { name: 'Liquid nitrogen (gas)', description: 'A thin cup of liquid nitrogen at -196 C. Press Run: on the warm cup it rides a film of its own gas and boils gently; once the cup is cold it boils hard. Its gas is cold and heavy and pours out over the rim in a low fog. Grab the cup with the hand and pour it on the steel block.', text: liquidNitrogen },
   { name: 'Baking soda and vinegar (gas)', description: 'A spoon of baking soda drops into vinegar, in a sealed box. Press Run: it fizzes as the acid turns it into sodium acetate, water and carbon dioxide; the bubbles come up faster than they burst, so a foam climbs out of the glass and runs down it, and collapses in a few seconds. The gauge shows the gas filling the box (about 2 g of it, from 5 percent vinegar). Water menu (P) lists what there is.', text: bakingSoda },
   { name: 'Dry ice in soapy water (gas)', description: 'A lump of dry ice dropped into warm water with a squirt of dish soap. Press Run: the soap makes its bubbles last, so they heap up as a foam full of cold fog, spill over the rim and pile round the glass for most of a minute. Without the soap (delete it), the same bubbles burst at the top.', text: dryIceFoam },
+  { name: 'Black powder cannon (gas, burning)', description: 'A steel barrel on a fixed stand with a pinch of black powder at its closed end, an igniter in the powder and a steel ball on top. Press Run: the igniter fires after 2 s (or press its Fire button). The powder burns to hot gas, which is shut in behind the ball and throws it out at about 40 m/s, then blows out after it as white smoke. The ball knocks over the tower. Any closed space works the same way: gas shut in a box or a cup with a lid pushes on what holds it in.', text: cannon },
 ];

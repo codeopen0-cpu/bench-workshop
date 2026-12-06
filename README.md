@@ -117,6 +117,13 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   Leidenfrost effect), iodine, ammonia solution, hydrochloric acid, vinegar, baking soda and dish soap.
   Examples: Dry ice in a sealed box, White smoke from two liquids, Iodine crystals, Liquid nitrogen,
   Baking soda and vinegar, Dry ice in soapy water.
+- **Pressure in any closed space, and burning:** gas shut in anywhere (a cup with a loose lid, a
+  tube, a barrel behind a ball, your own imported model) builds up pressure and pushes on what holds
+  it in: a lid pops off, a ball is thrown out of a barrel, and the gas blasts out after it. Only a
+  piece that can move is pushed (a glued lid is part of the cup). **Black powder** (a premade
+  material) burns to hot gas and smoke once something lights it; the **Igniter** (Heat parts) lights
+  what is around its tip, from its Fire button, a timer, or 2.5 V or more on its pins. Example:
+  Black powder cannon.
 - **Pins:** while running, hold a piece with the hand and press X to stick a pin through it there,
   into the air: with one pin it can only turn about that point, with two only about the line
   between them (a hinge), and with three it is held still. X on a pin takes it out; X over a pinned

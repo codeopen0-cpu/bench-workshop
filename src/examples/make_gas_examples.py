@@ -78,3 +78,33 @@ parts = [
     fill('ice', 'Dry ice', 'beaker', SB_H, SB_T, 4.2, 'co2', 1.5, 3, temp=-79),
 ]
 save(H, 'dry-ice-foam.bench', bench('Dry ice in soapy water', parts, [], {}, heatTime=1))
+
+# --- a little cannon: a steel barrel on a fixed stand, a charge of black powder at its breech, an
+#     igniter in the powder, a steel ball on top, and a tower of wooden blocks to shoot at. The igniter
+#     fires 2 s into the run (or press its Fire button): the powder burns, its gas is shut in behind the
+#     ball and throws it out of the muzzle, then blows out after it as a cloud of white smoke.
+import math
+CN_H, CN_T, CN_D = 16, 0.6, 4.0     # barrel: length, wall, outside diameter (bore 2.8 cm)
+TILT = math.radians(76)              # from upright, towards +x (14 degrees above level)
+BALL_R = 1.35
+BASE_H = 2.0
+q = (0, 0, -math.sin(TILT / 2), math.cos(TILT / 2))
+def on_axis(y):
+    """a point on the barrel's axis, y cm from its middle, in the world"""
+    cx, cy = math.sin(TILT) * (CN_H / 2), BASE_H + math.cos(TILT) * (CN_H / 2)
+    return (cx + math.sin(TILT) * y, cy + math.cos(TILT) * y)
+floor = -CN_H / 2 + CN_T
+bx, by = on_axis(floor + 1.5 + BALL_R)
+parts = [
+    part('stand', 'block', 'Stand', (0, 0, 0), params={"w": 7, "h": BASE_H, "d": 6, "material": "wood", "color": "#8a6a48"}, pinned=True),
+    part('barrel', 'cup', 'Barrel', (0, BASE_H / 2, 0), q, ('stand', 'body'), {"dia": CN_D, "h": CN_H, "t": CN_T, "material": "steel", "color": "#3c3f44"}),
+    part('igniter', 'igniter', 'Igniter', (0, floor, 0), parent=('barrel', 'body'), params={"delay": 2, "reach": 1.5}),
+    fill('powder', 'Black powder', 'barrel', CN_H, CN_T, 0.02, 'blackpowder', 0.7, 2.6, form='powder'),
+    part('ball', 'ball', 'Cannon ball', (round(bx, 3), round(by - BALL_R, 3), 0), params={"r": BALL_R, "material": "steel", "color": "#22252a"}),
+]
+for k in range(6):
+    parts.append(part(f'block{k+1}', 'block', f'Block {k+1}', (52, k * 4.0, 0), params={"w": 5, "h": 4, "d": 8, "material": "wood", "color": "#c98a4b" if k % 2 == 0 else "#b07840"}))
+# a fixed wooden backstop behind the tower: a 40 m/s ball knocks blocks to ~18 m/s, which would
+# otherwise bounce 20 m down the bench and off its edge
+parts.append(part('backstop', 'block', 'Backstop', (75, 0, 0), params={"w": 3, "h": 40, "d": 60, "material": "wood", "color": "#6b5038"}, pinned=True))
+save(H, 'cannon.bench', bench('Black powder cannon', parts, [], {}, heatTime=1))

@@ -1407,6 +1407,7 @@ export class App {
         program: (uid) => this.project.programs[uid],
         error: (uid, line, msg) => this.dock.markError(uid, line, msg),
         paramsChanged: () => { this.paramsTouched = true; },
+        ignite: (uid, why) => { this.sim?.ignite(uid, why); },
         // (a board's Bluetooth phone buttons come and go: the run panel is drawn again, a moment later)
         controlsChanged: () => {
           if (this.controlsRedraw) return;

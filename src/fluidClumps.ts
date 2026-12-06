@@ -380,7 +380,7 @@ export class ClumpSet {
   private glo = new Float32Array(0);
   private frame = 0;
   private rebuildAt = 0;
-  stat = { made: 0, meltedOff: 0, split: 0 };
+  stat = { made: 0, meltedOff: 0, split: 0, sublimedG: 0 };
 
   constructor(
     private R: R,
@@ -465,6 +465,16 @@ export class ClumpSet {
           c.remove(i);
           this.stat.meltedOff++;
           continue;
+        }
+        // (what has turned to gas so far leaves now, not only once the whole cell has: dry ice gives
+        //  off its gas a little at a time as it warms, rather than all of it at the end)
+        if (c.b[i] >= 0.02 && c.m[i] > 0) {
+          const gone = c.m[i] * c.b[i];
+          c.worldOf(i, v, vel);
+          this.vapour(v.x, v.y, v.z, c.kind[i], c.T[i], gone);
+          c.m[i] -= gone;
+          c.b[i] = 1e-7;
+          this.stat.sublimedG += gone;
         }
         if (ev === HEAT_MELTED || c.f[i] >= 1) {
           // (melted: it comes off as a drop of what it is)

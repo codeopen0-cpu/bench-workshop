@@ -25,6 +25,8 @@ export interface DeviceHooks {
   controlsChanged?(): void;
   /** a part changed its own settings while running (a battery's charge, kept for the next run): save */
   paramsChanged?(): void;
+  /** an igniter fired: what burns near its tip catches (sim.ts ignite) */
+  ignite?(uid: string, why: string): void;
 }
 
 export const name = (v: PartView) => v.inst.name;
@@ -112,6 +114,43 @@ export function buttonDevice(v: PartView): Device {
       for (const m of cap) m.position.y = down ? 0.38 : 0.5;
     },
     status: () => [pressed ? 'pressed' : 'released (click it to press)'],
+  };
+}
+
+/** An igniter: fires (its tip sets alight what burns near it) on its run-panel button, or when 2.5 V or
+ *  more comes across its + and - pins. Its tip glows for a moment each time. */
+export function igniterDevice(v: PartView, hooks: DeviceHooks): Device {
+  const uid = v.inst.uid;
+  const tip = lensMeshes(v, 'tip');
+  let wasHigh = false, hot = 0, shots = 0, t = 0, timed = false;
+  const delay = Number(v.inst.params.delay ?? 0);
+  const fire = (why: string) => {
+    shots++;
+    hot = 1;
+    glow(tip, 1, '#ff7a1a');
+    hooks.ignite?.(uid, why);
+  };
+  return {
+    view: v,
+    sense(c, dt) {
+      const grounded = c.v(uid, '+') !== null && c.v(uid, '-') !== null;
+      const dv = grounded ? c.avg(uid, '+') - c.avg(uid, '-') : 0;
+      const high = dv >= 2.5;
+      if (high && !wasHigh) fire(`${dv.toFixed(1)} V across its pins`);
+      // (its own timer)
+      t += dt;
+      if (delay > 0 && !timed && t >= delay) { timed = true; fire(`its timer, ${delay} s`); }
+      wasHigh = high;
+      if (hot > 0) {
+        hot = high ? 1 : Math.max(0, hot - dt * 2);
+        glow(tip, hot, '#ff7a1a');
+      }
+    },
+    status: () => [shots ? `fired ${shots} time${shots > 1 ? 's' : ''}${wasHigh ? ' (powered now: glowing)' : ''}` : `ready: press Fire, or put 2.5 V or more across + and -${delay > 0 && !timed ? `; fires by itself at ${delay} s` : ''}`],
+    controls: () => [{ kind: 'button', label: 'Fire', press: (down) => { if (down) fire('its Fire button'); } }],
+    // (a hot wire draws about an amp while it is powered)
+    current: () => (wasHigh ? 1 : 0),
+    dispose: () => glow(tip, 0),
   };
 }
 
@@ -761,6 +800,7 @@ export const DEVICE_MAKERS: Record<string, DeviceMaker> = {
   led: (v) => ledDevice(v),
   button: (v) => buttonDevice(v),
   knob: (v) => knobDevice(v),
+  igniter: (v, h) => igniterDevice(v, h),
   drv8833: (v) => drv8833Device(v),
   l298n: (v) => l298nDevice(v),
   'servo-sg90': (v) => servoDevice(v),

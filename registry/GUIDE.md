@@ -419,6 +419,12 @@ out must weigh what goes in. `rate` is the share a second of what could react (0
 J given off per gram reacted (negative: it cools, as baking soda in vinegar does); `minT` (C) is
 optional, the temperature it needs. Every substance named must be the app's or this library's.
 
+`"where": "burn"` (needs app 0.21.0) is a solid or powder that burns once lit: exactly one substance
+in `from`, and `minT` is required (it starts when a drop of it reaches that temperature, from an
+Igniter or from a burning neighbour). What it burns to comes out as hot gas: shut in, it builds up
+pressure that pushes on whatever can move (the app's black powder burns to carbon dioxide, nitrogen
+and white potash smoke, `"heat": 2800`).
+
 ## 4. The Arduino library: sketch/*.js
 
 People will program your part with the library they'd use on real hardware, so give them the same

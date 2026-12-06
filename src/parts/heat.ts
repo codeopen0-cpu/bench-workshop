@@ -138,5 +138,39 @@ export function HEAT_PARTS(MATERIALS: Record<string, { label: string; density: n
     },
   };
 
-  return [hotplate, furnace, tray];
+  const igniter: PartType = {
+    id: 'igniter',
+    name: 'Igniter (hot wire)',
+    category: 'Heat',
+    description: 'An electric igniter, like the ones that light model rockets: a hot wire on a little ceramic plug. When it fires its tip glows and sets alight what burns within its reach (black powder). Fire it with its Fire button in the run panel, with 2.5 V or more across its + and - pins (a battery and a push button, or a pin of a board through a transistor), or set it to fire by itself some seconds into the run. Glue it in the breech of a cannon, its tip in the powder.',
+    swatch: '#c8743a',
+    params: [
+      { key: 'delay', label: 'Fires by itself after (0: only when fired)', kind: 'number', min: 0, max: 120, step: 0.5, unit: 's' },
+      { key: 'reach', label: 'Reach of its tip', kind: 'number', min: 0.5, max: 5, step: 0.1, unit: 'cm' },
+    ],
+    defaults: { delay: 0, reach: 1.5 },
+    build: (p) => {
+      const plug = cylMesh(0.3, 1.2, '#e4ddd0', 0, 0.6, 0, 20);
+      const coil = mesh(new THREE.TorusGeometry(0.13, 0.035, 8, 16), '#8a8f96', 0, 1.33, 0, { metalness: 0.6 });
+      coil.userData.tip = true;
+      const leadA = boxMesh(0.04, 0.22, 0.04, '#b0b4b8', 0.1, 1.22, 0), leadB = boxMesh(0.04, 0.22, 0.04, '#b0b4b8', -0.1, 1.22, 0);
+      const wireA = boxMesh(0.05, 0.3, 0.05, '#d33', 0.15, -0.05, 0), wireB = boxMesh(0.05, 0.3, 0.05, '#222', -0.15, -0.05, 0);
+      return {
+        bodies: [{
+          name: 'body', pos: [0, 0, 0], mass: 1.5,
+          colliders: [{ shape: { kind: 'cylinder', halfHeight: 0.6, radius: 0.3 }, pos: [0, 0.6, 0] }],
+          visual: group(plug, coil, leadA, leadB, wireA, wireB),
+        }],
+        joints: [],
+        pins: [
+          { id: '+', label: '+ (fire: 2.5 V or more)', body: 'body', pos: [0.15, -0.2, 0], kind: 'in' },
+          { id: '-', label: '- (ground)', body: 'body', pos: [-0.15, -0.2, 0], kind: 'gnd' },
+        ],
+        igniter: { body: 'body', tip: [0, 1.33, 0], r: p.reach, delay: p.delay },
+        heatAs: 'ceramic',
+      };
+    },
+  };
+
+  return [hotplate, furnace, tray, igniter];
 }
