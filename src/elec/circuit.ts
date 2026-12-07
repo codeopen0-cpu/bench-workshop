@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { PinDef, PortDef } from '../parts/types';
 import { plugged, type Project, type Wire } from '../project';
+import { breadboardContacts } from '../parts/breadboard';
 import type { Sim } from '../sim';
 import type { PartView } from '../views';
 
@@ -173,6 +174,8 @@ export class Circuit {
     for (const w of this.wiresNow ?? this.project.wires) if (!this.broken.has(w.id) && plugged(w)) union(pinKey(w.a.uid, w.a.pin), pinKey(w.b.uid, w.b.pin));
     this.portLinks ??= this.portPairs(); // parts glued together don't move relative to each other
     for (const [a, b] of this.portLinks) union(a, b);
+    // (legs and header pins sitting in a breadboard's holes: where the parts are now)
+    for (const [a, b] of breadboardContacts(this.views)) union(a, b);
     for (const d of this.devices) for (const [a, b] of d.shorts?.() ?? []) union(pinKey(d.view.inst.uid, a), pinKey(d.view.inst.uid, b));
     const byRoot = new Map<string, Net>();
     const old = new Map(this.byPin);

@@ -5,6 +5,7 @@
 // carried). Bend points clip the cable to a place on a part (or hold it in the air while building).
 // Drawn as a tube that is updated in place; each plug is a small Dupont housing.
 import * as THREE from 'three';
+import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import type { Shape } from './parts/types';
 import type { PartView } from './views';
 
@@ -26,6 +27,8 @@ export interface Obstacle {
   m: THREE.Matrix4;
   min: THREE.Vector3;
   max: THREE.Vector3;
+  /** straight down (world), in its own frame */
+  down: THREE.Vector3;
   /** the part and body it is on */
   uid: string;
   body: string;
@@ -43,39 +46,71 @@ export function gatherObstacles(views: Iterable<PartView>, out: Obstacle[] = [])
       if (!obj) continue;
       obj.updateWorldMatrix(true, false);
       for (const c of b.colliders) {
-        let shape = c.shape;
-        if (shape.kind === 'hull') {
-          // (a model's convex piece: its box, which is close enough for a cable to go round)
-          const hb = hullBox(shape.points);
-          shape = hb.box;
-          p.copy(hb.mid).applyQuaternion(q.set(...(c.rot ?? [0, 0, 0, 1]))).add(corner.set(...(c.pos ?? [0, 0, 0])));
-        } else p.set(...(c.pos ?? [0, 0, 0]));
+        const shape = c.shape;
+        p.set(...(c.pos ?? [0, 0, 0]));
         q.set(...(c.rot ?? [0, 0, 0, 1]));
         local.compose(p, q, one);
         const m = new THREE.Matrix4().multiplyMatrices(obj.matrixWorld, local);
-        const h = halfSize(shape);
+        // (its box in its own frame: a model's convex piece is not centred on it)
+        let lo: THREE.Vector3, hi: THREE.Vector3;
+        if (shape.kind === 'hull') ({ lo, hi } = hullInfo(shape.points));
+        else {
+          hi = halfSize(shape);
+          lo = hi.clone().negate();
+        }
         const min = new THREE.Vector3(Infinity, Infinity, Infinity), max = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
         for (let i = 0; i < 8; i++) {
-          corner.set(i & 1 ? h.x : -h.x, i & 2 ? h.y : -h.y, i & 4 ? h.z : -h.z).applyMatrix4(m);
+          corner.set(i & 1 ? hi.x : lo.x, i & 2 ? hi.y : lo.y, i & 4 ? hi.z : lo.z).applyMatrix4(m);
           min.min(corner);
           max.max(corner);
         }
-        out.push({ shape, m, inv: m.clone().invert(), min, max, uid: v.inst.uid, body: b.name });
+        const inv = m.clone().invert();
+        out.push({ shape, m, inv, min, max, down: new THREE.Vector3(0, -1, 0).transformDirection(inv), uid: v.inst.uid, body: b.name });
       }
     }
   }
   return out;
 }
 
-const hullBoxes = new WeakMap<Float32Array, { box: Shape; mid: THREE.Vector3 }>();
-function hullBox(pts: Float32Array) {
-  let got = hullBoxes.get(pts);
+/** A model's convex piece, for cables: its faces' planes (normal x, y, z and offset, so that
+ *  n·p − c is how far outside that face p is) and its box. Worked out once per piece. */
+interface HullInfo { planes: Float32Array; lo: THREE.Vector3; hi: THREE.Vector3 }
+const hullInfos = new WeakMap<Float32Array, HullInfo>();
+let hullsTold = 0;
+function hullInfo(pts: Float32Array): HullInfo {
+  let got = hullInfos.get(pts);
   if (got) return got;
-  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < pts.length; i += 3)
-    for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], pts[i + k]); hi[k] = Math.max(hi[k], pts[i + k]); }
-  got = { box: { kind: 'box', hx: (hi[0] - lo[0]) / 2, hy: (hi[1] - lo[1]) / 2, hz: (hi[2] - lo[2]) / 2 }, mid: new THREE.Vector3((hi[0] + lo[0]) / 2, (hi[1] + lo[1]) / 2, (hi[2] + lo[2]) / 2) };
-  hullBoxes.set(pts, got);
+  const lo = new THREE.Vector3(Infinity, Infinity, Infinity), hi = new THREE.Vector3(-Infinity, -Infinity, -Infinity);
+  const vs: THREE.Vector3[] = [];
+  for (let i = 0; i + 2 < pts.length; i += 3) {
+    const v = new THREE.Vector3(pts[i], pts[i + 1], pts[i + 2]);
+    vs.push(v);
+    lo.min(v);
+    hi.max(v);
+  }
+  const planes: number[] = [];
+  try {
+    const seen = new Set<string>();
+    for (const f of new ConvexHull().setFromPoints(vs).faces) {
+      // (its faces come as triangles: a flat side is one plane, kept once)
+      const key = `${Math.round(f.normal.x * 500)},${Math.round(f.normal.y * 500)},${Math.round(f.normal.z * 500)},${Math.round(f.constant * 500)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      planes.push(f.normal.x, f.normal.y, f.normal.z, f.constant);
+    }
+  } catch {
+    planes.length = 0; // (flat or too few points: its box stands in)
+  }
+  if (planes.length < 16) {
+    planes.length = 0;
+    planes.push(1, 0, 0, hi.x, -1, 0, 0, -lo.x, 0, 1, 0, hi.y, 0, -1, 0, -lo.y, 0, 0, 1, hi.z, 0, 0, -1, -lo.z);
+  }
+  got = { planes: new Float32Array(planes), lo, hi };
+  hullInfos.set(pts, got);
+  if (hullsTold < 3) {
+    hullsTold++;
+    console.log(`[cable] a model piece is ${planes.length / 4} flat sides for wires to go round (${vs.length} corners)`);
+  }
   return got;
 }
 
@@ -87,8 +122,24 @@ function halfSize(s: Shape) {
 }
 
 /** Signed distance from the shape's surface (its own frame; negative inside), and the way out
- *  (`n`, its own frame, unit). */
-function sdf(s: Shape, x: number, y: number, z: number, n: THREE.Vector3): number {
+ *  (`n`, its own frame, unit). `avoid` (its own frame, unit): a way a point inside must not be sent
+ *  out (down into the bench, for a piece standing on it), so it goes out through another face. */
+function sdf(s: Shape, x: number, y: number, z: number, n: THREE.Vector3, avoid?: THREE.Vector3): number {
+  const bad = (a: number, b: number, c: number) => !!avoid && a * avoid.x + b * avoid.y + c * avoid.z > 0.5;
+  if (s.kind === 'hull') {
+    // (the face it is furthest outside of, or least inside: exact inside and on the faces, a
+    // little short off an edge or corner, which only rounds them for the cable)
+    const pl = hullInfo(s.points).planes;
+    let best = -Infinity, bi = 0, ok = -Infinity, oi = -1;
+    for (let i = 0; i < pl.length; i += 4) {
+      const d = pl[i] * x + pl[i + 1] * y + pl[i + 2] * z - pl[i + 3];
+      if (d > best) { best = d; bi = i; }
+      if (d > ok && !bad(pl[i], pl[i + 1], pl[i + 2])) { ok = d; oi = i; }
+    }
+    if (best < 0 && oi >= 0 && bad(pl[bi], pl[bi + 1], pl[bi + 2])) { best = ok; bi = oi; }
+    n.set(pl[bi], pl[bi + 1], pl[bi + 2]);
+    return best;
+  }
   if (s.kind === 'ball') {
     const l = Math.hypot(x, y, z);
     if (l < 1e-9) n.set(0, 1, 0);
@@ -105,7 +156,7 @@ function sdf(s: Shape, x: number, y: number, z: number, n: THREE.Vector3): numbe
       n.set((ux * dr) / l, (sy * dy) / l, (uz * dr) / l);
       return l;
     }
-    if (dr > dy) { n.set(ux, 0, uz); return dr; }
+    if ((dr > dy && !bad(ux, 0, uz)) || bad(0, sy, 0)) { n.set(ux, 0, uz); return dr; }
     n.set(0, sy, 0);
     return dy;
   }
@@ -118,10 +169,12 @@ function sdf(s: Shape, x: number, y: number, z: number, n: THREE.Vector3): numbe
     n.set((Math.sign(x) * ox) / l, (Math.sign(y) * oy) / l, (Math.sign(z) * oz) / l);
     return l;
   }
-  // inside: out through the nearest face
-  if (qx >= qy && qx >= qz) { n.set(Math.sign(x) || 1, 0, 0); return qx; }
-  if (qy >= qz) { n.set(0, Math.sign(y) || 1, 0); return qy; }
-  n.set(0, 0, Math.sign(z) || 1);
+  // inside: out through the nearest face (that isn't the way to avoid)
+  const sx = Math.sign(x) || 1, sy = Math.sign(y) || 1, sz = Math.sign(z) || 1;
+  const fx = bad(sx, 0, 0) ? -Infinity : qx, fy = bad(0, sy, 0) ? -Infinity : qy, fz = bad(0, 0, sz) ? -Infinity : qz;
+  if (fx >= fy && fx >= fz) { n.set(sx, 0, 0); return qx; }
+  if (fy >= fz) { n.set(0, sy, 0); return qy; }
+  n.set(0, 0, sz);
   return qz;
 }
 
@@ -140,7 +193,6 @@ export function pinDirection(v: PartView, pin: string): THREE.Vector3 {
     let best = 0.6; // (a surface further than this doesn't decide it)
     const n = new THREE.Vector3(), q = new THREE.Quaternion(), p = new THREE.Vector3();
     for (const c of body?.colliders ?? []) {
-      if (c.shape.kind === 'hull') continue;
       q.set(...(c.rot ?? [0, 0, 0, 1]));
       p.set(...d.pos).sub(new THREE.Vector3(...(c.pos ?? [0, 0, 0]))).applyQuaternion(q.clone().invert());
       const s = sdf(c.shape, p.x, p.y, p.z, n);
@@ -311,7 +363,8 @@ export class Cable {
           const X = x[k], Y = x[k + 1], Z = x[k + 2];
           if (X < o.min.x - r || X > o.max.x + r || Y < o.min.y - r || Y > o.max.y + r || Z < o.min.z - r || Z > o.max.z + r) continue;
           lp.set(X, Y, Z).applyMatrix4(o.inv);
-          const s = sdf(o.shape, lp.x, lp.y, lp.z, n3);
+          // (a piece standing on the bench: never out through its bottom, into the bench)
+          const s = sdf(o.shape, lp.x, lp.y, lp.z, n3, o.min.y < r + 0.05 ? o.down : undefined);
           if (s >= r) continue;
           lp.addScaledVector(n3, r - s).applyMatrix4(o.m);
           x[k] = lp.x; x[k + 1] = lp.y; x[k + 2] = lp.z;

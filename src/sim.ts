@@ -1420,6 +1420,7 @@ export class Sim {
     if (this.mech.items.length) this.mech.after(STEP);
     this.elastic.afterStep();
     this.fluid.afterStep();
+    if (this.unsinkOn) this.unsink();
     this.fastPiecesCcd();
     if (this.stepCount % 2 === 1) this.heat.step(STEP * 2);
     this.time += STEP;
@@ -1485,6 +1486,142 @@ export class Sim {
     this.ccdOn.add(rb.handle);
     if (!rb.isCcdEnabled()) rb.enableCcd(true);
     if (this.sweptTold++ < 5) console.info(`[sim] "${this.colliderOwner.get(rb.collider(0)?.handle ?? -1) ?? '?'}" at ${(Math.hypot(v.x, v.y, v.z) / 100).toFixed(1)} m/s would have gone through "${this.colliderOwner.get(hitC.handle) ?? '?'}" ${(first * STEP * Math.hypot(v.x, v.y, v.z)).toFixed(1)} cm ahead in one step: moved up against it`);
+  }
+  /** how much overlap two resting pieces may keep (cm): 0.1 mm */
+  static UNSINK_TOL = 0.01;
+  /** the most a piece is pushed out in one step (cm) */
+  static UNSINK_MAX = 0.05;
+  /** off: the engine's own contacts only (for comparing) */
+  unsinkOn = true;
+  private unsinkStats = { steps: 0, pushes: 0, worst: 0, told: 0, since: 0 };
+  /** The engine's contacts are soft, and how hard they push back goes by the lighter piece's mass: a
+   *  light piece under a heavy one is pressed into what it stands on, about 0.12 mm per its own weight
+   *  carried. Five 1 cm wooden blocks stacked sank 7 mm into each other; a 4 kg block went straight
+   *  through a 1 mm plate onto the bench (2026-12-07). More solver iterations or stiffer contacts did
+   *  not fix it. So after each step, pieces that overlap more than 0.1 mm are pushed back out, from
+   *  the bottom up: whatever touches a fixed body (the bench, a pinned part) first, then what rests
+   *  on those, each by its overlap with the one below as it is after that one moved (so a stack comes
+   *  out whole in one step). Overlaps are measured fresh, not read from the engine's kept contacts. */
+  /** (unsink: the shape pairs that touch or nearly do, found every few steps; checked every step) */
+  private unsinkNear: [RAPIER_NS.Collider, RAPIER_NS.Collider][] = [];
+  private unsinkFind() {
+    const w = this.world;
+    const seen = new Set<number>(), done = new Set<number>();
+    // (pieces joined by a joint, or of one part (a spring's coils, a bendy plate's pieces), may
+    //  overlap as they are made: those are left alone)
+    const joined = new Set<number>();
+    const pk = (a: number, b: number) => Math.min(a, b) * 1048576 + Math.max(a, b);
+    // (pieces on a mechanism's joint (a wheel and its motor, a servo's horn and case, a hinge's
+    //  leaves) hang on it: lifted out of what they press on, the joint pulls them back and they lose
+    //  their grip, so they are left alone. Glued parts are one piece, with no joint between them.)
+    const onMechanism = new Set<number>();
+    for (const j of this.joints) {
+      joined.add(pk(j.ga.rb.handle, j.gb.rb.handle));
+      onMechanism.add(j.ga.rb.handle);
+      onMechanism.add(j.gb.rb.handle);
+    }
+    // (and pins, magnets held together: no pushing across any joint)
+    w.impulseJoints.forEach((j) => { joined.add(pk(j.body1().handle, j.body2().handle)); });
+    // (shapes set not to push each other: their solver groups say so)
+    const pushes = (a: RAPIER_NS.Collider, b: RAPIER_NS.Collider) => {
+      const ga = a.solverGroups(), gb = b.solverGroups();
+      return ((ga >>> 16) & gb) !== 0 && ((gb >>> 16) & ga) !== 0;
+    };
+    this.unsinkNear = [];
+    for (const g of this.byKey.values()) {
+      const rb = g.rb;
+      if (g.fixed || !rb.isDynamic() || seen.has(rb.handle)) continue;
+      seen.add(rb.handle);
+      for (let i = 0; i < rb.numColliders(); i++) {
+        const c = rb.collider(i);
+        if (c.isSensor()) continue;
+        w.contactPairsWith(c, (o) => {
+          const ob = o.parent();
+          if (!ob || ob.handle === rb.handle || o.isSensor()) return;
+          // (each pair of shapes once: two moving pieces are both gone through)
+          const key = pk(c.handle, o.handle);
+          if (done.has(key)) return;
+          done.add(key);
+          if (joined.has(pk(rb.handle, ob.handle))) return;
+          if (onMechanism.has(rb.handle) || onMechanism.has(ob.handle)) return;
+          const oc = this.colliderOwner.get(o.handle);
+          if (oc !== undefined && oc === this.colliderOwner.get(c.handle)) return;
+          if (!pushes(c, o)) return;
+          if (c.contactCollider(o, 0.2)) this.unsinkNear.push([c, o]);
+        });
+      }
+    }
+  }
+  private unsink() {
+    type Pair = { a: RAPIER_NS.RigidBody; b: RAPIER_NS.RigidBody; nx: number; ny: number; nz: number; d: number };
+    const pairs: Pair[] = [];
+    const tol = Sim.UNSINK_TOL;
+    if (this.stepCount % 8 === 0) this.unsinkFind();
+    for (const [c, o] of this.unsinkNear) {
+      if (!this.world.colliders.contains(c.handle) || !this.world.colliders.contains(o.handle)) continue;
+      const rb = c.parent(), ob = o.parent();
+      if (!rb || !ob) continue;
+      const sc = c.contactCollider(o, 0);
+      if (!sc || -sc.distance <= tol) continue;
+      // normal1: out of c, towards o. Pair b = c's piece; n points from a (o's) to b (c's)
+      pairs.push({ a: ob, b: rb, nx: -sc.normal1.x, ny: -sc.normal1.y, nz: -sc.normal1.z, d: -sc.distance });
+    }
+    const st = this.unsinkStats;
+    st.steps++;
+    if (!pairs.length) return;
+    // how far each piece is from something fixed, through the overlapping contacts
+    const level = new Map<number, number>();
+    for (const p of pairs) {
+      if (!p.a.isDynamic()) level.set(p.a.handle, 0);
+      if (!p.b.isDynamic()) level.set(p.b.handle, 0);
+    }
+    for (let pass = 0, changed = true; changed && pass < 24; pass++) {
+      changed = false;
+      for (const p of pairs) {
+        const la = level.get(p.a.handle), lb = level.get(p.b.handle);
+        if (la !== undefined && p.b.isDynamic() && (lb === undefined || lb > la + 1)) { level.set(p.b.handle, la + 1); changed = true; }
+        if (lb !== undefined && p.a.isDynamic() && (la === undefined || la > lb + 1)) { level.set(p.a.handle, lb + 1); changed = true; }
+      }
+    }
+    const lv = (b: RAPIER_NS.RigidBody) => level.get(b.handle) ?? 1e9;
+    pairs.sort((p, q) => Math.min(lv(p.a), lv(p.b)) - Math.min(lv(q.a), lv(q.b)));
+    const shift = new Map<number, { x: number; y: number; z: number }>();
+    const zero = { x: 0, y: 0, z: 0 };
+    const move = (b: RAPIER_NS.RigidBody, nx: number, ny: number, nz: number, by: number, other: RAPIER_NS.RigidBody | null) => {
+      const s = shift.get(b.handle) ?? { x: 0, y: 0, z: 0 };
+      const t = b.translation();
+      b.setTranslation({ x: t.x + nx * by, y: t.y + ny * by, z: t.z + nz * by }, true);
+      s.x += nx * by; s.y += ny * by; s.z += nz * by;
+      shift.set(b.handle, s);
+      // (and no speed into the other one: it would only press in again)
+      const v = b.linvel(), vo = other?.isDynamic() ? other.linvel() : zero;
+      const rel = (v.x - vo.x) * nx + (v.y - vo.y) * ny + (v.z - vo.z) * nz;
+      if (rel < 0) b.setLinvel({ x: v.x - rel * nx, y: v.y - rel * ny, z: v.z - rel * nz }, true);
+    };
+    for (const p of pairs) {
+      // lo: the piece nearer something fixed; up: the one pushed out of it. n: from lo to up
+      let lo = p.a, up = p.b, nx = p.nx, ny = p.ny, nz = p.nz;
+      if (lv(p.b) < lv(p.a) || !p.b.isDynamic()) { lo = p.b; up = p.a; nx = -nx; ny = -ny; nz = -nz; }
+      if (!up.isDynamic()) continue;
+      const sl = shift.get(lo.handle) ?? zero, su = shift.get(up.handle) ?? zero;
+      const over = p.d + (sl.x - su.x) * nx + (sl.y - su.y) * ny + (sl.z - su.z) * nz - tol;
+      if (over <= 0) continue;
+      const by = Math.min(over, Sim.UNSINK_MAX);
+      if (lv(lo) >= 1e9 && lo.isDynamic()) {
+        // (neither rests on anything fixed: both give, by their masses)
+        const ml = lo.mass(), mu = up.mass(), k = ml / Math.max(1e-9, ml + mu);
+        move(up, nx, ny, nz, by * k, lo);
+        move(lo, -nx, -ny, -nz, by * (1 - k), up);
+      } else move(up, nx, ny, nz, by, lo);
+      st.pushes++;
+      st.worst = Math.max(st.worst, over + tol);
+    }
+    if (st.told < 6 && st.worst > 0.03 && this.time - st.since > 2) {
+      st.told++;
+      st.since = this.time;
+      console.info(`[sim] unsink: pieces pressed ${(st.worst * 10).toFixed(2)} mm into each other were pushed back out (${st.pushes} pushes in ${st.steps} steps)`);
+      st.worst = 0;
+    }
   }
   private staleFixed = new Map<string, number>();
   private staleTold = 0;

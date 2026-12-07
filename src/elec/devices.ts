@@ -798,6 +798,8 @@ export type DeviceMaker = (v: PartView, hooks: DeviceHooks, project: Project) =>
 
 export const DEVICE_MAKERS: Record<string, DeviceMaker> = {
   led: (v) => ledDevice(v),
+  // (a breadboard does nothing but join its holes in strips)
+  breadboard: (v) => ({ view: v, shorts: () => v.build.shorts ?? [] }),
   button: (v) => buttonDevice(v),
   knob: (v) => knobDevice(v),
   igniter: (v, h) => igniterDevice(v, h),

@@ -34,10 +34,12 @@ import liquidNitrogen from './liquid-nitrogen.bench?raw';
 import bakingSoda from './baking-soda-vinegar.bench?raw';
 import dryIceFoam from './dry-ice-foam.bench?raw';
 import cannon from './cannon.bench?raw';
+import propCart from './prop-cart.bench?raw';
+import propCartIno from './prop-cart.ino?raw';
 
 const FILES: Record<string, string> = {
   'obstacle-rover.ino': obstacleIno, 'esp32-web-switch.ino': espSwitchIno, 'wifi-rover.ino': wifiRoverIno, 'servo-arm.ino': servoArmIno, 'micropython-servo.py': mpyServoPy,
-  'r4-led-matrix.ino': r4MatrixIno, 'ble-face.ino': bleFaceIno, 'i2s-speaker.ino': i2sSpeakerIno, 'cup-balancer.ino': cupBalancerIno,
+  'r4-led-matrix.ino': r4MatrixIno, 'ble-face.ino': bleFaceIno, 'i2s-speaker.ino': i2sSpeakerIno, 'cup-balancer.ino': cupBalancerIno, 'prop-cart.ino': propCartIno,
 };
 
 function withFiles(text: string) {
@@ -73,4 +75,5 @@ export const EXAMPLES: { name: string; description: string; text: string }[] = [
   { name: 'Baking soda and vinegar (gas)', description: 'A spoon of baking soda drops into vinegar, in a sealed box. Press Run: it fizzes as the acid turns it into sodium acetate, water and carbon dioxide; the bubbles come up faster than they burst, so a foam climbs out of the glass and runs down it, and collapses in a few seconds. The gauge shows the gas filling the box (about 2 g of it, from 5 percent vinegar). Water menu (P) lists what there is.', text: bakingSoda },
   { name: 'Dry ice in soapy water (gas)', description: 'A lump of dry ice dropped into warm water with a squirt of dish soap. Press Run: the soap makes its bubbles last, so they heap up as a foam full of cold fog, spill over the rim and pile round the glass for most of a minute. Without the soap (delete it), the same bubbles burst at the top.', text: dryIceFoam },
   { name: 'Black powder cannon (gas, burning)', description: 'A steel barrel on a fixed stand with a pinch of black powder at its closed end, an igniter in the powder and a steel ball on top. Press Run: the igniter fires after 2 s (or press its Fire button). The powder burns to hot gas, which is shut in behind the ball and throws it out at about 40 m/s, then blows out after it as white smoke. The ball knocks over the tower. Any closed space works the same way: gas shut in a box or a cup with a lid pushes on what holds it in.', text: cannon },
+  { name: 'Propeller cart (thruster)', description: 'A drone motor with a 5 inch propeller pulls a cart on four ball casters: a 4S LiPo powers an ESC, and a board sends it servo pulses set by a knob. Press Run: the ESC arms (2 s of a low signal, as a real one needs), then the cart sets off towards the wall. Turn the knob in the run panel for more thrust (0 stops it); select the ESC or the motor to see its rpm, thrust and current. Move the battery off to one side and the cart turns: the pull no longer goes through its middle.', text: withFiles(propCart) },
 ];

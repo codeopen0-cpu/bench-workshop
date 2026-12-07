@@ -32,7 +32,14 @@ export interface Wire {
   /** places along the cable where it is clipped (in order from a to b): on a part (in its mount
    *  body's frame) or, without `uid`, held in the air (world) */
   bends?: { uid?: string; p: V3 }[];
+  /** a ready-made jumper (10, 20 or 30 cm): its length stays put when parts move, and the bench
+   *  says when it is too short for where it goes */
+  jumper?: number;
+  /** wires joined side by side in a ribbon cable (the same id); they lie together */
+  ribbon?: string;
 }
+/** the jumper lengths sold ready-made (cm) */
+export const JUMPER_LENGTHS = [10, 20, 30];
 /** both ends on their pins (so it carries current) */
 export const plugged = (w: Wire) => !w.loose?.a && !w.loose?.b;
 export interface Program {
@@ -145,7 +152,9 @@ export function validate(data: any): { project: Project | null; problems: string
       continue;
     }
     wires.push({ id: w.id || newUid(), a: { uid: w.a.uid, pin: String(w.a.pin) }, b: { uid: w.b.uid, pin: String(w.b.pin) }, color: w.color || '#e04848', length: Number(w.length) > 0 ? Number(w.length) : undefined,
-      ...looseAndBends(w, uids) });
+      ...looseAndBends(w, uids),
+      ...(JUMPER_LENGTHS.includes(Number(w.jumper)) ? { jumper: Number(w.jumper), length: Number(w.jumper) } : {}),
+      ...(typeof w.ribbon === 'string' && w.ribbon ? { ribbon: w.ribbon.slice(0, 40) } : {}) });
   }
   const programs: Record<string, Program> = {};
   for (const [uid, prog] of Object.entries<any>(data.programs ?? {}))

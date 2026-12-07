@@ -5,7 +5,9 @@
 import type { PinDef } from '../parts/types';
 import { boardPinIssues } from './boardpins';
 import { plugged, type Project } from '../project';
+import { breadboardContacts } from '../parts/breadboard';
 import type { PartView } from '../views';
+import { jumperShort } from '../wiring';
 
 export interface Issue {
   key: string; // stable, to tell "fixed" apart from "still there"
@@ -70,13 +72,16 @@ export function checkCircuit(project: Project, views: Map<string, PartView>, pro
     for (const [a, b] of ((v.build as any).shorts ?? []) as [string, string][]) union(`${v.inst.uid}/${a}`, `${v.inst.uid}/${b}`);
   }
   for (const w of project.wires) if (plugged(w)) union(`${w.a.uid}/${w.a.pin}`, `${w.b.uid}/${w.b.pin}`);
+  // (parts' legs sitting in a breadboard's holes count as wired to them)
+  const legs = breadboardContacts(views.values());
+  for (const [a, b] of legs) union(a, b);
   const nets = new Map<string, PinAt[]>();
   for (const [k, p] of pins) {
     const r = find(k);
     if (!nets.has(r)) nets.set(r, []);
     nets.get(r)!.push(p);
   }
-  const wired = new Set(project.wires.filter(plugged).flatMap((w) => [`${w.a.uid}/${w.a.pin}`, `${w.b.uid}/${w.b.pin}`]));
+  const wired = new Set([...project.wires.filter(plugged).flatMap((w) => [`${w.a.uid}/${w.a.pin}`, `${w.b.uid}/${w.b.pin}`]), ...legs.flat()]);
   const nm = (p: PinAt) => `${p.view.inst.name} ${p.pin.label ?? p.pin.id}`;
   const netOf = (uid: string, pin: string) => nets.get(find(`${uid}/${pin}`)) ?? [];
 
@@ -160,6 +165,14 @@ export function checkCircuit(project: Project, views: Map<string, PartView>, pro
 
   // 10. what works here but not on the real board: its special pins (boardpins.ts)
   boardPinIssues(project, views, netOf, sourceVolts, programmableTypes, isPowerPart, add);
+
+  // 11. ready-made jumpers too short for where they go
+  for (const w of project.wires) {
+    const short = jumperShort(views, w);
+    if (!short) continue;
+    const name = (r: { uid: string; pin: string }) => `${views.get(r.uid)?.inst.name ?? '?'} ${r.pin}`;
+    add('warn', `jumper:${w.id}`, `The ${w.jumper} cm jumper from ${name(w.a)} to ${name(w.b)} is ${short.toFixed(1)} cm too short: use a longer one, or move the parts closer.`, [w.a.uid, w.b.uid]);
+  }
 
   issues.sort((a, b) => (a.level === b.level ? 0 : a.level === 'fault' ? -1 : 1));
   return issues;

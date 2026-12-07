@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import type { PinDef, PinKind } from './parts/types';
 import type { PinRef, Wire } from './project';
 import type { PartView } from './views';
-import { Cable, gatherObstacles, nearObstacles, pinDirection, PLUG_L, PLUG_PIN, PLUG_W, type Hold, type Obstacle } from './cable';
+import { Cable, CABLE_R as CABLE_W, gatherObstacles, nearObstacles, pinDirection, PLUG_L, PLUG_PIN, PLUG_W, type Hold, type Obstacle } from './cable';
 
 export const PIN_COLORS: Record<PinKind, number> = {
   gnd: 0x3a3d44, vin: 0xe04848, vout: 0xff7a45, io: 0x4f9cff, in: 0x7fd1ff, out: 0x7fe0a8, motor: 0xe8c547, i2c: 0xc77dff, port: 0xb0b6c2,
@@ -37,16 +37,26 @@ export function pinFacing(views: Map<string, PartView>, ref: PinRef, out = new T
   return out.copy(pinDirection(v, ref.pin)).applyQuaternion(q);
 }
 
+/** (one ball and one material per look, shared by every marker: a full breadboard has 830 pins) */
+const markerGeo = new THREE.SphereGeometry(0.11, 12, 8);
+const markerMats = new Map<string, THREE.MeshBasicMaterial>();
+function markerMat(color: number, faint: boolean) {
+  const key = `${color}/${faint}`;
+  let m = markerMats.get(key);
+  if (!m) markerMats.set(key, (m = new THREE.MeshBasicMaterial({ color, transparent: faint, opacity: 0.35 })));
+  return m;
+}
+
 /** Pin markers on every part (one small sphere per pin), for picking pins while wiring. */
 export function addPinMarkers(v: PartView, highlightKinds?: Set<PinKind>) {
   removePinMarkers(v);
+  // (a breadboard's holes: smaller, so they don't hide each other)
+  const small = (v.build.pins?.length ?? 0) > 100;
   for (const d of v.build.pins ?? []) {
-    const m = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 12, 8),
-      new THREE.MeshBasicMaterial({ color: PIN_COLORS[d.kind], transparent: !!highlightKinds && !highlightKinds.has(d.kind), opacity: 0.35 }),
-    );
+    const m = new THREE.Mesh(markerGeo, markerMat(PIN_COLORS[d.kind], !!highlightKinds && !highlightKinds.has(d.kind)));
     m.position.set(...d.pos);
-    m.userData = { pinMarker: true, uid: v.inst.uid, pin: d.id, ghost: false };
+    if (small) m.scale.setScalar(0.5);
+    m.userData = { pinMarker: true, sharedGeo: true, sharedMat: true, uid: v.inst.uid, pin: d.id, ghost: false };
     m.renderOrder = 10;
     v.bodies.get(d.body)!.add(m);
   }
@@ -54,11 +64,7 @@ export function addPinMarkers(v: PartView, highlightKinds?: Set<PinKind>) {
 export function removePinMarkers(v: PartView) {
   for (const b of v.bodies.values())
     for (const c of [...b.children])
-      if (c.userData.pinMarker) {
-        (c as THREE.Mesh).geometry.dispose();
-        ((c as THREE.Mesh).material as THREE.Material).dispose();
-        c.removeFromParent();
-      }
+      if (c.userData.pinMarker) c.removeFromParent(); // (their ball and colour are shared)
 }
 
 /** a plug being carried by the mouse: that end of the cable is held at `at` */
@@ -82,6 +88,28 @@ export function bendWorld(views: Map<string, PartView>, b: NonNullable<Wire['ben
   return out;
 }
 
+/** How far a wire has to go now: end to end (pins, or where a loose plug lies) through its bend
+ *  points, cm; null if an end's part is gone. A wire shorter than this can't reach. */
+export function wireReach(views: Map<string, PartView>, w: Wire): number | null {
+  const pts: THREE.Vector3[] = [];
+  for (const e of ['a', 'b'] as const) {
+    const l = w.loose?.[e];
+    const p = l ? new THREE.Vector3(...l) : pinWorld(views, w[e]);
+    if (!p) return null;
+    pts.push(p);
+  }
+  const all = [pts[0], ...(w.bends ?? []).map((b) => bendWorld(views, b)), pts[1]];
+  let s = 0;
+  for (let i = 1; i < all.length; i++) s += all[i].distanceTo(all[i - 1]);
+  return s;
+}
+/** a ready-made jumper too short for where it goes: how much more it would need (cm), else 0 */
+export function jumperShort(views: Map<string, PartView>, w: Wire): number {
+  if (!w.jumper) return 0;
+  const reach = wireReach(views, w);
+  return reach !== null && reach > (w.length ?? w.jumper) + 0.05 ? reach - (w.length ?? w.jumper) : 0;
+}
+
 /** The cables. Call sync() every frame: each cable moves a step (and sleeps once it has settled). */
 export class WireLayer {
   group = new THREE.Group();
@@ -100,6 +128,7 @@ export class WireLayer {
   handles: THREE.Mesh[] = [];
   private obstacles: Obstacle[] = [];
   private sig = new Map<string, number>();
+  private shortTold = new Set<string>();
   /** (for the debug log: how many cables moved last frame) */
   awakeCount = 0;
 
@@ -127,8 +156,14 @@ export class WireLayer {
         this.mats.set(w.id, mat);
       }
       mat.color.set(w.color);
-      mat.emissive.set(w.id === selected ? 0x4f9cff : 0x000000);
-      mat.emissiveIntensity = w.id === selected ? 0.6 : 0;
+      // (a ready-made jumper too short to reach glows red, pulsing; selected glows blue)
+      const short = w.jumper ? jumperShort(views, w) : 0;
+      mat.emissive.set(short ? 0xff2a1a : w.id === selected ? 0x4f9cff : 0x000000);
+      mat.emissiveIntensity = short ? 0.45 + 0.35 * Math.sin(performance.now() / 180) : w.id === selected ? 0.6 : 0;
+      if (short && !this.shortTold.has(w.id)) {
+        this.shortTold.add(w.id);
+        console.info(`[wire] ${w.id}: its ${w.jumper} cm jumper is ${short.toFixed(1)} cm too short to reach; drawn red`);
+      } else if (!short) this.shortTold.delete(w.id);
       // the cable between the plugs' backs (a wire's length is pin to pin: the run's rope holds that;
       // drawn, it gets the housings' length back as slack, since it leaves its pins upwards)
       const len = Math.max(1, w.length ?? 10);
@@ -176,7 +211,9 @@ export class WireLayer {
         c.awake = moved > (c.busy > 240 ? 0.03 : 0.004) ? Math.max(c.awake, 20) : c.awake - 1;
         c.draw(ends as [Hold | null, Hold | null]);
       }
+      if (w.ribbon) this.ribbonEnds.set(w.id, ends as [Hold | null, Hold | null]);
     }
+    this.ribbons(wires);
     // the selected wire's bend points, as handles to drag
     const sel = selected ? wires.find((w) => w.id === selected) : undefined;
     const bends = sel?.bends ?? [];
@@ -193,6 +230,78 @@ export class WireLayer {
       h.position.copy(tmp);
       h.userData = { wireId: sel!.id, bend: i };
     });
+  }
+
+  private ribbonEnds = new Map<string, [Hold | null, Hold | null]>();
+  private ribbonTold = new Set<string>();
+  /** Ribbon cables: each wire's points held beside the same points of the wire next to it (a
+   *  cable's width apart), except near the plugs, where a ribbon's wires peel apart to their pins.
+   *  They go to sleep and wake together. */
+  private ribbons(wires: Wire[]) {
+    const groups = new Map<string, Cable[]>();
+    for (const w of wires) {
+      const c = w.ribbon && this.cables.get(w.id);
+      if (!c || !c.n) continue;
+      if (!groups.has(w.ribbon!)) groups.set(w.ribbon!, []);
+      groups.get(w.ribbon!)!.push(c);
+    }
+    const p = new THREE.Vector3(), q = new THREE.Vector3(), r = new THREE.Vector3(), t = new THREE.Vector3();
+    for (const [id, g] of groups) {
+      if (g.length < 2) continue;
+      if (!g.some((c) => c.awake > 0)) continue;
+      for (const c of g) c.awake = Math.max(c.awake, 2);
+      // which way each runs (its a end by the first one's a end, or by its b end), then side by side
+      const ref = g[0];
+      const r0 = ref.at(0), r1 = ref.at(ref.n - 1);
+      const rev = new Map<Cable, boolean>();
+      for (const c of g) {
+        c.at(0, p); c.at(c.n - 1, q);
+        rev.set(c, p.distanceTo(r0) + q.distanceTo(r1) > p.distanceTo(r1) + q.distanceTo(r0));
+      }
+      const start = (c: Cable, out: THREE.Vector3) => c.at(rev.get(c) ? c.n - 1 : 0, out);
+      start(g[0], p);
+      let e1 = g[0];
+      for (const c of g) if (start(c, q).distanceTo(p) > start(e1, r).distanceTo(p)) e1 = c;
+      start(e1, p);
+      let e2 = e1;
+      for (const c of g) if (start(c, q).distanceTo(p) > start(e2, r).distanceTo(p)) e2 = c;
+      start(e2, t).sub(p);
+      const order = [...g].sort((a, b) => start(a, q).sub(p).dot(t) - start(b, r).sub(p).dot(t));
+      const D = CABLE_W * 2 + 0.005;
+      let worst = 0;
+      for (let it = 0; it < 3; it++)
+        for (let k = 0; k + 1 < order.length; k++) {
+          const A = order[k], B = order[k + 1];
+          if (A.n !== B.n) continue;
+          const flip = rev.get(A) !== rev.get(B);
+          for (let i = 3; i <= A.n - 4; i++) {
+            const j = flip ? B.n - 1 - i : i;
+            const ha = A.held.has(i), hb = B.held.has(j);
+            if (ha && hb) continue;
+            const ka = i * 3, kb = j * 3;
+            const dx = B.x[kb] - A.x[ka], dy = B.x[kb + 1] - A.x[ka + 1], dz = B.x[kb + 2] - A.x[ka + 2];
+            const l = Math.hypot(dx, dy, dz);
+            if (l < 1e-6) continue;
+            if (it === 2) worst = Math.max(worst, Math.abs(l - D));
+            const c = (l - D) / l;
+            const wa = ha ? 0 : hb ? 1 : 0.5, wb = hb ? 0 : ha ? 1 : 0.5;
+            // (moved without a kick: the points' last places move with them)
+            for (let e = 0; e < 3; e++) {
+              const m = [dx, dy, dz][e] * c;
+              A.x[ka + e] += m * wa; A.px[ka + e] += m * wa;
+              B.x[kb + e] -= m * wb; B.px[kb + e] -= m * wb;
+            }
+          }
+        }
+      for (const c of g) {
+        const ends = this.ribbonEnds.get(c.id);
+        if (ends) c.draw(ends);
+      }
+      if (!this.ribbonTold.has(id)) {
+        this.ribbonTold.add(id);
+        console.info(`[wire] ribbon ${id}: ${g.length} cables held side by side (widest gap off by ${worst.toFixed(2)} cm after the first frame)`);
+      }
+    }
   }
 
   /** where an end is held: on its pin (just behind the plug), by the mouse, or where it was put;

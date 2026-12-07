@@ -907,6 +907,8 @@ export class FluidSim {
     if (heat) this.heatStep(dt, dt * sp);
     // 6b. what burns (black powder): hot enough, it goes up as hot gas and smoke, lighting its neighbours
     if (this.table.reactions.some((r) => r.where === 'burn')) this.burnStep(dt);
+    // 6c. a gas on what it touches (steam on white copper sulfate, carbon dioxide in limewater)
+    if (this.touchList().length && this.stepCount % (this.stepsPer * 4) === 0) this.touchReact(dt * 4 * sp);
     // 7. mixing: drops of one group running together, grains dissolving (every few steps: slow anyway)
     if ((mix || solid || this.mayReact()) && this.stepCount % (this.stepsPer * 4) === 0) this.mixStep(dt * 4 * sp);
     // 8. two liquids, the lighter under the heavier: they change places (oil comes up through water)
@@ -2185,6 +2187,153 @@ export class FluidSim {
         this.stat.reacted += u;
         if (m[i] < 0.15 * this.nominal(i)) this.kill[i] = 1;
       }
+    }
+  }
+
+  /** touch reactions: a gas and a drop (liquid, grain or frozen bit) with the other substance in it,
+   *  where the gas touches the drop. Per reaction: its two substances' indices. */
+  private touchRx: { r: Reaction; a: number; b: number }[] | null = null;
+  private touchList() {
+    if (this.touchRx) return this.touchRx;
+    this.touchRx = [];
+    for (const r of this.table.reactions) {
+      if (r.where !== 'touch') continue;
+      const ids = Object.keys(r.from);
+      const a = this.table.subIndex(ids[0]), b = this.table.subIndex(ids[1]);
+      if (ids.length === 2 && a >= 0 && b >= 0) this.touchRx.push({ r, a, b });
+    }
+    return this.touchRx;
+  }
+  /** (for the log: how much the touch reactions did) */
+  private touchTold = 0;
+  private touchHash = new Map<number, number[]>();
+  /** A gas parcel touching a drop that has the other substance of a touch reaction in it: they react
+   *  at the reaction's rate (as much as both have). What comes of it stays in the drop, or, if it is a
+   *  gas at the drop's temperature, comes off it; the heat goes into the drop. Steam on white copper
+   *  sulfate turns it blue; carbon dioxide bubbles through limewater turn it milky. */
+  private touchReact(h: number) {
+    const L = this.touchList();
+    const gas = this.gas;
+    if (!L.length) return;
+    const E = this.table.count, K = this.table.kinds, comp = this.comp, m = this.m, x = this.x;
+    // the drops that have something a touch reaction takes, by 1 cm cells
+    const cell = 1, hash = this.touchHash;
+    hash.clear();
+    const key = (a: number, b: number, c: number) => ((a & 1023) << 20) | ((b & 1023) << 10) | (c & 1023);
+    for (let i = 0; i < this.n; i++) {
+      if (this.kill[i]) continue;
+      let any = false;
+      for (const t of L) if (comp[i * E + t.a] > 0 || comp[i * E + t.b] > 0) { any = true; break; }
+      if (!any) continue;
+      const k = key(Math.floor(x[i * 3] / cell), Math.floor(x[i * 3 + 1] / cell), Math.floor(x[i * 3 + 2] / cell));
+      const l = hash.get(k);
+      if (l) l.push(i);
+      else hash.set(k, [i]);
+    }
+    if (!hash.size) return;
+    const reach = this.rad + 0.45, reach2 = reach * reach;
+    const changed = new Set<number>();
+    let units0 = 0;
+    for (let p = 0; p < gas.n; p++) {
+      const gk = gas.kind[p];
+      if (gas.m[p] <= 0 || gas.foam[p] > 0) continue;
+      // (a parcel is one substance: its index is its kind's)
+      const px = gas.x[p * 3], py = gas.x[p * 3 + 1], pz = gas.x[p * 3 + 2];
+      for (const t of L) {
+        const gasIs = gk === t.a ? t.a : gk === t.b ? t.b : -1;
+        if (gasIs < 0) continue;
+        const other = gasIs === t.a ? t.b : t.a;
+        const wg = t.r.from[K[gasIs].id], wo = t.r.from[K[other].id];
+        const cx = Math.floor(px / cell), cy = Math.floor(py / cell), cz = Math.floor(pz / cell);
+        for (let a = -1; a <= 1 && gas.m[p] > 0; a++)
+          for (let b = -1; b <= 1 && gas.m[p] > 0; b++)
+            for (let c = -1; c <= 1 && gas.m[p] > 0; c++) {
+              const l = hash.get(key(cx + a, cy + b, cz + c));
+              if (!l) continue;
+              for (const i of l) {
+                if (this.kill[i] || gas.m[p] <= 0) continue;
+                const i3 = i * 3, dx = x[i3] - px, dy = x[i3 + 1] - py, dz = x[i3 + 2] - pz;
+                if (dx * dx + dy * dy + dz * dz > reach2) continue;
+                const go = comp[i * E + other] * m[i];
+                if (!(go > 1e-9) || (t.r.minT !== undefined && Math.max(this.T[i], gas.T[p]) < t.r.minT)) continue;
+                const u = Math.min(gas.m[p] / wg, go / wo) * Math.min(1, t.r.rate * h);
+                if (!(u > 1e-9)) continue;
+                gas.m[p] -= u * wg;
+                // the drop: less of the other, plus what is made (but a gas at its temperature: off it)
+                const g = new Float64Array(E);
+                for (let e = 0; e < E; e++) g[e] = comp[i * E + e] * m[i];
+                g[other] -= u * wo;
+                for (const [id, w] of Object.entries(t.r.to)) {
+                  const e = this.table.subIndex(id);
+                  if (e < 0) continue;
+                  if (K[e].boil < this.T[i]) gas.add(x[i3], x[i3 + 1] + this.rad, x[i3 + 2], e, this.T[i], u * w);
+                  else g[e] += u * w;
+                }
+                let s = 0;
+                for (let e = 0; e < E; e++) { g[e] = Math.max(0, g[e]); s += g[e]; }
+                if (s <= 1e-9) { this.kill[i] = 1; continue; }
+                for (let e = 0; e < E; e++) comp[i * E + e] = g[e] / s;
+                const ki = K[this.kind[i]];
+                this.T[i] += (t.r.heat * u * (wg + wo)) / Math.max(1e-9, s * (this.phase[i] === LIQUID ? ki.cLiquid : ki.cSolid));
+                m[i] = s;
+                changed.add(i);
+                units0 += u;
+              }
+            }
+      }
+    }
+    // two drops touching: one has the one substance, the other the other (a drop of water on the
+    // white powder). What is made goes into the one that isn't liquid (the grain), else the first
+    const r2 = (1.2 * this.size) ** 2;
+    for (let i = 0; i < this.n; i++) {
+      if (this.kill[i]) continue;
+      const base = i * MAXN;
+      for (let q = 0; q < this.nc[i]; q++) {
+        const j = this.nb[base + q];
+        if (j <= i || j >= this.n || this.kill[j]) continue;
+        const i3 = i * 3, j3 = j * 3, dx = x[j3] - x[i3], dy = x[j3 + 1] - x[i3 + 1], dz = x[j3 + 2] - x[i3 + 2];
+        if (dx * dx + dy * dy + dz * dz > r2) continue;
+        for (const t of L) {
+          // (which drop has which: each needs its own one, and not both in the same drop)
+          let p = -1, o = -1;
+          if (comp[i * E + t.a] > 0 && comp[j * E + t.b] > 0 && !(comp[i * E + t.b] > 0)) { p = i; o = j; }
+          else if (comp[j * E + t.a] > 0 && comp[i * E + t.b] > 0 && !(comp[j * E + t.b] > 0)) { p = j; o = i; }
+          if (p < 0) continue;
+          const wa = t.r.from[K[t.a].id], wb = t.r.from[K[t.b].id];
+          if (t.r.minT !== undefined && Math.max(this.T[p], this.T[o]) < t.r.minT) continue;
+          const u = Math.min((comp[p * E + t.a] * m[p]) / wa, (comp[o * E + t.b] * m[o]) / wb) * Math.min(1, t.r.rate * h);
+          if (!(u > 1e-9)) continue;
+          const into = this.phase[p] !== LIQUID ? p : o;
+          const gp = new Float64Array(E), go = new Float64Array(E);
+          for (let e = 0; e < E; e++) { gp[e] = comp[p * E + e] * m[p]; go[e] = comp[o * E + e] * m[o]; }
+          gp[t.a] -= u * wa;
+          go[t.b] -= u * wb;
+          const gi = into === p ? gp : go;
+          for (const [id, w] of Object.entries(t.r.to)) {
+            const e = this.table.subIndex(id);
+            if (e < 0) continue;
+            if (K[e].boil < this.T[into]) gas.add(x[into * 3], x[into * 3 + 1] + this.rad, x[into * 3 + 2], e, this.T[into], u * w);
+            else gi[e] += u * w;
+          }
+          for (const [d, g] of [[p, gp], [o, go]] as [number, Float64Array][]) {
+            let s = 0;
+            for (let e = 0; e < E; e++) { g[e] = Math.max(0, g[e]); s += g[e]; }
+            if (s <= 1e-9 || s < 0.15 * this.nominal(d)) { this.kill[d] = 1; continue; }
+            for (let e = 0; e < E; e++) comp[d * E + e] = g[e] / s;
+            m[d] = s;
+            changed.add(d);
+          }
+          const ki = K[this.kind[into]];
+          if (!this.kill[into]) this.T[into] += (t.r.heat * u * (wa + wb)) / Math.max(1e-9, m[into] * (this.phase[into] === LIQUID ? ki.cLiquid : ki.cSolid));
+          units0 += u;
+        }
+      }
+    }
+    for (const i of changed) if (!this.kill[i]) this.reclassify(i);
+    this.stat.reacted += units0;
+    if (units0 > 0 && this.touchTold < 4) {
+      this.touchTold++;
+      console.info(`[gas] a gas reacted with ${changed.size} drop(s) it touched (${L.map((t) => t.r.label).join('; ')}): ${units0.toExponential(2)} units`);
     }
   }
 

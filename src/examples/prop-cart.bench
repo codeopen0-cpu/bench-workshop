@@ -1,0 +1,436 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Propeller cart",
+ "parts": [
+  {
+   "uid": "deck",
+   "type": "plate",
+   "name": "Deck",
+   "params": {
+    "w": 16,
+    "h": 0.4,
+    "d": 10,
+    "material": "plastic",
+    "flex": "rigid",
+    "color": "#8fa3b8"
+   },
+   "parent": null,
+   "pos": [
+    -20,
+    2.3,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "caster1",
+   "type": "caster",
+   "name": "Caster 1",
+   "params": {
+    "r": 0.8
+   },
+   "parent": {
+    "uid": "deck",
+    "body": "body"
+   },
+   "pos": [
+    -6.5,
+    -0.2,
+    -3.8
+   ],
+   "rot": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "uid": "caster2",
+   "type": "caster",
+   "name": "Caster 2",
+   "params": {
+    "r": 0.8
+   },
+   "parent": {
+    "uid": "deck",
+    "body": "body"
+   },
+   "pos": [
+    -6.5,
+    -0.2,
+    3.8
+   ],
+   "rot": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "uid": "caster3",
+   "type": "caster",
+   "name": "Caster 3",
+   "params": {
+    "r": 0.8
+   },
+   "parent": {
+    "uid": "deck",
+    "body": "body"
+   },
+   "pos": [
+    6.5,
+    -0.2,
+    -3.8
+   ],
+   "rot": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "uid": "caster4",
+   "type": "caster",
+   "name": "Caster 4",
+   "params": {
+    "r": 0.8
+   },
+   "parent": {
+    "uid": "deck",
+    "body": "body"
+   },
+   "pos": [
+    6.5,
+    -0.2,
+    3.8
+   ],
+   "rot": [
+    0,
+    0,
+    1,
+    0
+   ]
+  },
+  {
+   "uid": "mount",
+   "type": "block",
+   "name": "Motor mount",
+   "params": {
+    "w": 2,
+    "h": 5.5,
+    "d": 3,
+    "material": "wood",
+    "flex": "rigid",
+    "color": "#c98a4b"
+   },
+   "parent": {
+    "uid": "deck",
+    "body": "body"
+   },
+   "pos": [
+    7,
+    0.2,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "motor",
+   "type": "brushless-prop",
+   "name": "Motor + propeller",
+   "params": {
+    "kv": 2300,
+    "prop": 5,
+    "pitch": 4.3,
+    "spin": "cw",
+    "color": "#d64545"
+   },
+   "parent": {
+    "uid": "mount",
+    "body": "body"
+   },
+   "pos": [
+    1,
+    1.75,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    -0.7071,
+    0.7071
+   ]
+  },
+  {
+   "uid": "esc",
+   "type": "esc",
+   "name": "ESC",
+   "params": {
+    "amps": "30"
+   },
+   "parent": {
+    "uid": "deck",
+    "body": "body"
+   },
+   "pos": [
+    4.3,
+    0.2,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "lipo",
+   "type": "battery-lipo",
+   "name": "LiPo 4S",
+   "params": {
+    "cells": "4",
+    "mAh": 1500,
+    "charge": 100
+   },
+   "parent": {
+    "uid": "deck",
+    "body": "body"
+   },
+   "pos": [
+    -1.3,
+    0.2,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "board",
+   "type": "maker-board",
+   "name": "Board",
+   "params": {
+    "usb": true
+   },
+   "parent": {
+    "uid": "deck",
+    "body": "body"
+   },
+   "pos": [
+    -6.2,
+    0.2,
+    1.2
+   ],
+   "rot": [
+    0,
+    -0.7071,
+    0,
+    0.7071
+   ]
+  },
+  {
+   "uid": "knob",
+   "type": "knob",
+   "name": "Throttle knob",
+   "params": {
+    "start": 30
+   },
+   "parent": {
+    "uid": "deck",
+    "body": "body"
+   },
+   "pos": [
+    -6.2,
+    0.2,
+    -3.4
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  },
+  {
+   "uid": "wall",
+   "type": "course-wall",
+   "name": "Wall",
+   "params": {
+    "w": 40,
+    "h": 10,
+    "t": 1.2,
+    "color": "#d8d2c4"
+   },
+   "parent": null,
+   "pos": [
+    12,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    -0.7071,
+    0,
+    0.7071
+   ],
+   "pinned": true
+  }
+ ],
+ "wires": [
+  {
+   "id": "w1",
+   "a": {
+    "uid": "lipo",
+    "pin": "+"
+   },
+   "b": {
+    "uid": "esc",
+    "pin": "BAT+"
+   },
+   "color": "#e04848",
+   "length": 5
+  },
+  {
+   "id": "w2",
+   "a": {
+    "uid": "lipo",
+    "pin": "-"
+   },
+   "b": {
+    "uid": "esc",
+    "pin": "BAT-"
+   },
+   "color": "#202226",
+   "length": 5
+  },
+  {
+   "id": "w3",
+   "a": {
+    "uid": "esc",
+    "pin": "A"
+   },
+   "b": {
+    "uid": "motor",
+    "pin": "A"
+   },
+   "color": "#2a62c8",
+   "length": 9
+  },
+  {
+   "id": "w4",
+   "a": {
+    "uid": "esc",
+    "pin": "B"
+   },
+   "b": {
+    "uid": "motor",
+    "pin": "B"
+   },
+   "color": "#d0d0d0",
+   "length": 7.5
+  },
+  {
+   "id": "w5",
+   "a": {
+    "uid": "esc",
+    "pin": "C"
+   },
+   "b": {
+    "uid": "motor",
+    "pin": "C"
+   },
+   "color": "#d6453d",
+   "length": 6.5
+  },
+  {
+   "id": "w6",
+   "a": {
+    "uid": "board",
+    "pin": "GP15"
+   },
+   "b": {
+    "uid": "esc",
+    "pin": "SIG"
+   },
+   "color": "#f08c2a",
+   "length": 12
+  },
+  {
+   "id": "w7",
+   "a": {
+    "uid": "board",
+    "pin": "GND"
+   },
+   "b": {
+    "uid": "esc",
+    "pin": "GND"
+   },
+   "color": "#202226",
+   "length": 16
+  },
+  {
+   "id": "w8",
+   "a": {
+    "uid": "board",
+    "pin": "3V3"
+   },
+   "b": {
+    "uid": "knob",
+    "pin": "H"
+   },
+   "color": "#e04848",
+   "length": 5
+  },
+  {
+   "id": "w9",
+   "a": {
+    "uid": "board",
+    "pin": "GND2"
+   },
+   "b": {
+    "uid": "knob",
+    "pin": "L"
+   },
+   "color": "#202226",
+   "length": 5
+  },
+  {
+   "id": "w10",
+   "a": {
+    "uid": "board",
+    "pin": "A0"
+   },
+   "b": {
+    "uid": "knob",
+    "pin": "W"
+   },
+   "color": "#3fb27f",
+   "length": 8
+  }
+ ],
+ "programs": {
+  "board": {
+   "lang": "arduino",
+   "source": "@prop-cart.ino"
+  }
+ },
+ "boards": []
+}

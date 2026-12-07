@@ -393,7 +393,7 @@ const caster: PartType = {
           colliders: [
             { shape: { kind: 'box', hx: p.r * 1.3, hy: holderH / 2, hz: p.r * 1.3 }, pos: [0, holderH / 2, 0] },
             // the ball sticks out on the far side (+Y): flip the caster onto the underside of a chassis
-            { shape: { kind: 'ball', radius: p.r }, pos: [0, holderH + p.r * 0.6, 0], friction: 0.02, restitution: 0 },
+            { shape: { kind: 'ball', radius: p.r }, pos: [0, holderH + p.r * 0.6, 0], friction: 0.02, frictionMin: true, restitution: 0 }, // (it rolls in its holder: the bench's grip doesn't count)
           ],
           visual: group(
             boxMesh(p.r * 2.6, holderH, p.r * 2.6, '#6b717c', 0, holderH / 2, 0),

@@ -71,14 +71,16 @@ export interface Substance {
 }
 
 /** What two substances make where they meet. `where`: 'gas' two gases in the air (ammonia and
- *  hydrogen chloride: smoke), 'liquid' both in one drop (baking soda in vinegar: fizz), 'burn' one
- *  substance on its own once it is as hot as minT (black powder: its products come off hot, and its
- *  heat sets alight the grains touching it). Amounts are grams per "unit" (their molar masses), so
- *  what goes in weighs what comes out. */
+ *  hydrogen chloride: smoke), 'liquid' both in one drop (baking soda in vinegar: fizz), 'touch' a gas
+ *  and a drop it touches (a liquid, a powder's grain or a frozen bit) that has the other in it (steam
+ *  on white copper sulfate turns it blue; carbon dioxide bubbled through limewater turns it milky),
+ *  'burn' one substance on its own once it is as hot as minT (black powder: its products come off
+ *  hot, and its heat sets alight the grains touching it). Amounts are grams per "unit" (their molar
+ *  masses), so what goes in weighs what comes out. */
 export interface Reaction {
   id: string;
   label: string;
-  where: 'gas' | 'liquid' | 'burn';
+  where: 'gas' | 'liquid' | 'touch' | 'burn';
   from: Record<string, number>;
   to: Record<string, number>;
   /** how fast, per second (share of what could react) */
@@ -286,6 +288,29 @@ export const SUBSTANCES: Substance[] = [
     dissolvesIn: ['water'], maxIn: 0.5, gasColor: '#e9e9e4', gasAlpha: 0.6,
     note: 'the thick white smoke black powder makes; it settles as a white dust',
   },
+  // --- for the touch reactions (a gas on a powder or in a liquid)
+  {
+    // (anhydrous copper(II) sulfate: the classic test for water; it is poisonous, so only in the app)
+    id: 'cuso4', molar: 159.6, label: 'Copper sulfate (dry, white)', group: 'salt', solid: 3.6, liquid: 3.0, bulk: 1.4, melt: 590, fusion: 200, boil: 650, vapor: 1500,
+    cSolid: 0.63, cLiquid: 0.8, k: 0.006, visc: 0.003, color: '#e6ece8', powderColor: '#e4e8e2', look: 'matte', emissivity: 0.9, friction: 0.6,
+    note: 'dried copper sulfate: a greyish-white powder that turns bright blue where water (or steam) touches it',
+  },
+  {
+    // (CuSO4.5H2O: what it is with its water back; above about 100 C it gives the water off again)
+    id: 'bluevitriol', molar: 249.7, label: 'Copper sulfate (blue crystals)', group: 'salt', solid: 2.29, liquid: 2.0, bulk: 1.1, melt: 590, fusion: 200, boil: 650, vapor: 1500,
+    cSolid: 1.1, cLiquid: 1.3, k: 0.006, visc: 0.003, color: '#1f6fd6', solidColor: '#2a7be0', powderColor: '#2f80e4', look: 'matte', emissivity: 0.9, friction: 0.6,
+    dissolvesIn: ['water'], maxIn: 0.18, note: 'blue copper sulfate: white copper sulfate with its water taken back in',
+  },
+  {
+    id: 'slakedlime', molar: 74.09, label: 'Slaked lime (limewater)', group: 'salt', solid: 2.21, liquid: 2.0, bulk: 0.5, melt: 580, fusion: 300, boil: 2850, vapor: 3000,
+    cSolid: 1.2, cLiquid: 1.4, k: 0.006, visc: 0.003, color: '#f6f6f2', powderColor: '#f4f4f0', look: 'matte', emissivity: 0.9, friction: 0.6,
+    dissolvesIn: ['water'], maxIn: 0.02, note: 'calcium hydroxide: a little dissolves in water as limewater, which carbon dioxide turns milky',
+  },
+  {
+    id: 'chalk', molar: 100.09, label: 'Chalk (calcium carbonate)', group: 'chalk', solid: 2.71, liquid: 2.5, bulk: 1.0, melt: 1339, fusion: 500, boil: 2850, vapor: 3000,
+    cSolid: 0.84, cLiquid: 1.0, k: 0.022, visc: 0.01, color: '#fbfbf8', powderColor: '#fafaf7', look: 'matte', emissivity: 0.9, friction: 0.65,
+    note: 'calcium carbonate: does not dissolve in water, so it clouds it white',
+  },
 ];
 
 /** The reactions built in. */
@@ -300,6 +325,18 @@ export const REACTIONS: Reaction[] = [
     // (NaHCO3 + CH3COOH -> CH3COONa + H2O + CO2: 84 + 60 = 82 + 18 + 44)
     from: { bicarb: 84.01, acetic: 60.05 }, to: { acetate: 82.03, water: 18.02, co2: 44.01 }, rate: 1.5, heat: -130,
     note: 'NaHCO3 + CH3COOH -> CH3COONa + H2O + CO2 (the carbon dioxide comes off as bubbles)',
+  },
+  {
+    id: 'copper-sulfate-water', label: 'Water on white copper sulfate: it turns blue', where: 'touch',
+    // (CuSO4 + 5 H2O -> CuSO4.5H2O: 159.6 + 90.1 = 249.7; it warms as it takes the water in)
+    from: { cuso4: 159.6, water: 90.08 }, to: { bluevitriol: 249.68 }, rate: 30, heat: 310,
+    note: 'CuSO4 + 5 H2O -> CuSO4.5H2O: steam or a drop of water touching the white powder turns it blue',
+  },
+  {
+    id: 'limewater-co2', label: 'Carbon dioxide in limewater: it turns milky', where: 'touch',
+    // (Ca(OH)2 + CO2 -> CaCO3 + H2O: 74.1 + 44.0 = 100.1 + 18.0)
+    from: { slakedlime: 74.09, co2: 44.01 }, to: { chalk: 100.09, water: 18.01 }, rate: 10, heat: 1500,
+    note: 'Ca(OH)2 + CO2 -> CaCO3 + H2O: bubbles of carbon dioxide make chalk, which clouds the water white',
   },
   {
     id: 'black-powder-burn', label: 'Black powder burns', where: 'burn',
@@ -392,6 +429,19 @@ export const MIXTURES: Mixture[] = [
     melt: { by: 'hcl', at: [[0.001, 0], [0.03, -3], [0.2, -25], [0.38, -26]] }, boil: { by: 'hcl', at: [[0.001, 100], [0.03, 102], [0.2, 108], [0.3, 80], [0.37, 52], [0.4, 45]] },
     volatile: 'hcl', liquid: 1.18, color: '#eef4e8', solidColor: '#f4f6f0', look: 'water', emissivity: 0.95, cohesion: 0.04,
     note: 'hydrogen chloride in water: the strong one (37 %) fumes, giving off hydrogen chloride gas',
+  },
+  {
+    // (before limewater: the first that fits names a drop, and a drop of limewater with any chalk
+    //  in it is milky)
+    id: 'milky-limewater', label: 'Milky water (chalk in it)', group: 'water', of: { water: [0.9, 0.999], chalk: [0.001, 0.1], slakedlime: [0, 0.03] },
+    melt: 0, boil: 100, volatile: 'water', liquid: 1.02, color: '#dfe6ea', solidColor: '#eef2f4', look: 'water', emissivity: 0.95, cohesion: 0.04,
+    note: 'water clouded white by fine chalk in it (limewater that carbon dioxide has gone through)',
+  },
+  {
+    // (clear: slaked lime dissolves only to about 0.17 %; a little more counts too, so it stays limewater)
+    id: 'limewater', label: 'Limewater', group: 'water', of: { water: [0.97, 0.9995], slakedlime: [0.0005, 0.03] }, typical: { water: 0.985, slakedlime: 0.015 },
+    melt: 0, boil: 100, volatile: 'water', liquid: 1.0, color: '#2f7cc8', solidColor: '#dcedf6', look: 'water', emissivity: 0.95, cohesion: 0.04,
+    note: 'slaked lime dissolved in water: clear, but carbon dioxide bubbled through it turns it milky (chalk)',
   },
 ];
 
@@ -830,7 +880,7 @@ export function checkReaction(x: any, known: (id: string) => boolean): string | 
   if (!x || typeof x !== 'object') return 'a reaction must be an object';
   if (typeof x.id !== 'string' || !/^[a-z0-9-]{1,40}$/.test(x.id)) return 'reaction id must be 1-40 of a-z, 0-9, -';
   if (typeof x.label !== 'string' || !x.label || x.label.length > 80) return `reaction ${x.id}: label must be 1-80 characters`;
-  if (!['gas', 'liquid', 'burn'].includes(x.where)) return `reaction ${x.id}: where must be gas, liquid or burn`;
+  if (!['gas', 'liquid', 'touch', 'burn'].includes(x.where)) return `reaction ${x.id}: where must be gas, liquid, touch or burn`;
   for (const side of ['from', 'to']) {
     const o = x[side];
     if (!o || typeof o !== 'object' || !Object.keys(o).length || Object.keys(o).length > 4) return `reaction ${x.id}: ${side} lists 1-4 substances with their grams`;
@@ -840,6 +890,7 @@ export function checkReaction(x: any, known: (id: string) => boolean): string | 
     }
   }
   if (x.where === 'gas' && Object.keys(x.from).length !== 2) return `reaction ${x.id}: a gas reaction takes exactly 2 substances`;
+  if (x.where === 'touch' && Object.keys(x.from).length !== 2) return `reaction ${x.id}: a touch reaction takes exactly 2 substances (the gas, and what is in the drop it touches)`;
   if (x.where === 'burn' && (Object.keys(x.from).length !== 1 || x.minT === undefined)) return `reaction ${x.id}: a burn reaction takes exactly 1 substance, and minT (the temperature it catches at)`;
   const a = Object.values(x.from as Record<string, number>).reduce((s, v) => s + v, 0), b = Object.values(x.to as Record<string, number>).reduce((s, v) => s + v, 0);
   if (Math.abs(a - b) > 0.02 * a) return `reaction ${x.id}: what comes out (${b} g) must weigh what goes in (${a} g)`;

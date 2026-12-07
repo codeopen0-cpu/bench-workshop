@@ -251,6 +251,8 @@ export interface PartBuild {
   bodies: BodyDef[];
   joints: JointDef[];
   pins?: PinDef[];
+  /** pins joined inside the part itself (a breadboard's strips, a board's GND pins) */
+  shorts?: [string, string][];
   ports?: PortDef[];
   mech?: MechDef[];
   thruster?: ThrusterDef;

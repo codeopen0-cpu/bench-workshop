@@ -37,7 +37,13 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   lean before it tips over.
 - **Wire** pins together with jumper wires that hang, drape over parts and lie on the bench, with a
   plug on each end: drag a plug to pull it off its pin and push it onto another (also while it
-  runs), or leave it lying loose; double-click a wire for a bend point to route it. Power, shorts, floating inputs and over-voltage are checked as it runs, and
+  runs), or leave it lying loose; double-click a wire for a bend point to route it (also while it
+  runs, for that run). Cables go round the real shape of imported models, not their boxes. A wire can
+  be cut to length or a ready-made 10, 20 or 30 cm jumper, which glows red and shows in Check when
+  it is too short to reach; wires from neighbouring pins to neighbouring pins join into a **ribbon
+  cable** that lies side by side. A **breadboard** (mini, half or full) joins its holes in strips
+  and rails as a real one does: plug wires into any hole, and put parts on it with their legs over
+  holes (they snap to the holes) to connect them. Power, shorts, floating inputs and over-voltage are checked as it runs, and
   **Check** reads the wiring without running it, including what works on the bench but not on the
   real board: ESP32 flash and input-only pins, boot pins, ADC2 with Wi-Fi, the USB serial's pins,
   ESP8266 / S3 / C3 boot and USB pins, 5 V signals into 3.3 V pins, servos powered through the board.
@@ -68,7 +74,8 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   straight from the app (Libraries > Publish). Their code runs sealed off, and every library is
   safety-checked.
 - **Mechanics and flying:** gears that mesh by tooth count, pulleys and belts, tank tracks,
-  mecanum and omni wheels, brushless motors with propellers and ESCs. The colour camera library has
+  mecanum and omni wheels, brushless motors with propellers and ESCs (the Propeller cart example: a
+  knob sets the thrust that pulls a cart along the bench). The colour camera library has
   a quadcopter that follows a ball: its own flight controller sketch (ESP32-S3, MPU-6050, sonar).
   For drones and rovers there are a compass, a barometer, a laser rangefinder and an optical flow
   sensor (PMW3901) in the libraries.
@@ -115,7 +122,9 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   gases show (iodine's violet), and gases react where they meet (ammonia and hydrogen chloride make
   white smoke) or in a liquid (baking soda in vinegar fizzes out carbon dioxide and cools). Bubbles
   that come up faster than they burst pile up as foam that climbs out of a glass and runs down it;
-  dish soap makes it last (dry ice in soapy water heaps up fog-filled foam). New
+  dish soap makes it last (dry ice in soapy water heaps up fog-filled foam). Some reactions happen
+  where a gas or a liquid touches a solid: steam or water turns white copper sulfate blue, and
+  carbon dioxide turns limewater milky with chalk. New
   materials: dry ice, liquid nitrogen (it rides a film of its own gas on a warm surface, the
   Leidenfrost effect), iodine, ammonia solution, hydrochloric acid, vinegar, baking soda and dish soap.
   Examples: Dry ice in a sealed box, White smoke from two liquids, Iodine crystals, Liquid nitrogen,
@@ -127,6 +136,8 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   material) burns to hot gas and smoke once something lights it; the **Igniter** (Heat parts) lights
   what is around its tip, from its Fire button, a timer, or 2.5 V or more on its pins. Example:
   Black powder cannon.
+- **Parts that stay on top of each other:** a light part under a heavy one (a stack of blocks, a
+  plate across two supports) no longer sinks into it slowly as the run goes on.
 - **Pins:** while running, hold a piece with the hand and press X to stick a pin through it there,
   into the air: with one pin it can only turn about that point, with two only about the line
   between them (a hinge), and with three it is held still. X on a pin takes it out; X over a pinned

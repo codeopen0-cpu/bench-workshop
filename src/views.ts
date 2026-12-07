@@ -63,7 +63,7 @@ export function disposeView(v: PartView) {
     if (m.isMesh) {
       if (!m.userData.sharedGeo) m.geometry.dispose();
       const mats = Array.isArray(m.material) ? m.material : [m.material];
-      for (const x of mats) x.dispose();
+      if (!m.userData.sharedMat) for (const x of mats) x.dispose();
     }
   });
   v.root.removeFromParent();

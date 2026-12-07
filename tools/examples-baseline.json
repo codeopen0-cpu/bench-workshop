@@ -1,6 +1,6 @@
 {
  "seconds": 8,
- "saved": "2026-12-04T08:32:26.666Z",
+ "saved": "2026-12-07T23:39:22.956Z",
  "results": [
   {
    "id": "app/Bluetooth face (UNO R4)",
@@ -217,6 +217,30 @@
    },
    "simSeconds": 7.999999999999866,
    "wallMs": 9275
+  },
+  {
+   "id": "app/Propeller cart (thruster)",
+   "name": "Propeller cart (thruster)",
+   "opened": true,
+   "problems": [],
+   "warnings": [],
+   "errors": [],
+   "serial": {
+    "Board": 51
+   },
+   "lastLine": {
+    "Board": "throttle 15 %"
+   },
+   "pieces": {
+    "Deck": {
+     "moved": 12.8,
+     "maxAway": 12.8,
+     "up": 1,
+     "fell": false
+    }
+   },
+   "simSeconds": 7.999999999999866,
+   "wallMs": 8656
   },
   {
    "id": "app/RP2040 and I2C modules",

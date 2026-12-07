@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { PartType } from '../parts/types';
 import { plugged, type Project } from '../project';
+import { breadboardContacts } from '../parts/breadboard';
 import type { Stage } from '../stage';
 import type { PartView } from '../views';
 
@@ -17,7 +18,7 @@ export interface SheetHost {
 
 /** rough prices (US$, from the usual online shops, 2026), by part type */
 const PRICE: Record<string, number> = {
-  'esp32-board': 6, 'arduino-nano': 4, 'arduino-mega': 15, 'uno-wifi-board': 27.5, 'maker-board': 8, 'rp2040-board': 4, 'pico-w': 6,
+  breadboard: 3, 'esp32-board': 6, 'arduino-nano': 4, 'arduino-mega': 15, 'uno-wifi-board': 27.5, 'maker-board': 8, 'rp2040-board': 4, 'pico-w': 6,
   'esp8266-nodemcu': 4, 'esp8266-d1mini': 3, 'esp32s3-board': 9, 'esp32c3-mini': 3, 'board-proto': 1,
   'servo-sg90': 2, 'servo-mg996r': 5, 'motor-tt': 2, wheel: 1.5, caster: 1, 'tank-track': 15, 'mecanum-wheel': 8, 'omni-wheel': 6,
   gear: 0.5, pulley: 1, axle: 2, 'brushless-prop': 12, esc: 10,
@@ -69,13 +70,20 @@ export function connections(host: SheetHost) {
   const parent = new Map<string, string>();
   const find = (k: string): string => { while (parent.get(k) !== k) k = parent.get(k)!; return k; };
   const add = (k: string) => { if (!parent.has(k)) parent.set(k, k); };
+  const join = (a: string, b: string) => { add(a); add(b); parent.set(find(a), find(b)); };
+  // the pins that something goes to: a wire's ends, and legs in a breadboard's holes
+  const used = new Set<string>();
   for (const w of p.wires.filter(plugged)) {
     const a = `${w.a.uid}/${w.a.pin}`, b = `${w.b.uid}/${w.b.pin}`;
-    add(a); add(b);
-    parent.set(find(a), find(b));
+    used.add(a); used.add(b);
+    join(a, b);
   }
+  const views = host.views();
+  for (const [a, b] of breadboardContacts(views.values())) { used.add(a); used.add(b); join(a, b); }
+  // (and what a breadboard joins inside: its strips. Its other holes aren't listed)
+  for (const v of views.values()) if (v.inst.type === 'breadboard') for (const [a, b] of v.build.shorts ?? []) join(`${v.inst.uid}/${a}`, `${v.inst.uid}/${b}`);
   const nets = new Map<string, string[]>();
-  for (const k of parent.keys()) { const r = find(k); nets.set(r, [...(nets.get(r) ?? []), k]); }
+  for (const k of parent.keys()) { if (!used.has(k)) continue; const r = find(k); nets.set(r, [...(nets.get(r) ?? []), k]); }
   const label = (k: string) => {
     const [uid, pin] = [k.slice(0, k.lastIndexOf('/')), k.slice(k.lastIndexOf('/') + 1)];
     const name = p.parts.find((x) => x.uid === uid)?.name ?? uid;

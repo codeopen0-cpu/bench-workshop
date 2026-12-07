@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { boxMesh, cylMesh, group, headerRow, mesh } from './geo';
 import type { PartType, PinDef } from './types';
+import { breadboard } from './breadboard';
 
 const P = 0.254; // 0.1 inch pin pitch, cm
 
@@ -227,4 +228,4 @@ export const makerBoard: PartType = {
   },
 };
 
-export const ELECTRONICS: PartType[] = [makerBoard, led, button, knob, drv8833, l298n, hcsr04];
+export const ELECTRONICS: PartType[] = [makerBoard, breadboard, led, button, knob, drv8833, l298n, hcsr04];

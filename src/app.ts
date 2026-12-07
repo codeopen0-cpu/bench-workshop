@@ -23,12 +23,13 @@ import { BenchNetwork, DEFAULT_WIFI } from './net/wifi';
 import { fetchRegistry, installed, installFromRegistry, librariesUsed, missingTypes, onLibrariesChanged } from './lib/store';
 import { cameraHook } from './lib/runtime';
 import { benchAudio } from './lib/sound';
-import { addPinMarkers, bendWorld, pinDef, pinFacing, pinWorld, removePinMarkers, WIRE_COLORS, WireLayer } from './wiring';
+import { snapToHoles } from './parts/breadboard';
+import { addPinMarkers, bendWorld, jumperShort, pinDef, pinFacing, pinWorld, removePinMarkers, WIRE_COLORS, WireLayer, wireReach } from './wiring';
 import { PLUG_L } from './cable';
 import { CATEGORIES, PART_BY_ID, PARTS } from './parts/catalog';
 import { materialChoices } from './parts/heat';
 import type { PartType, Q4, V3 } from './parts/types';
-import { newProject, newUid, parentFirst, plugged, subtree, uniqueName, validate, wireLengthFor, type Band, type PartInst, type PinRef, type Project, type Wire } from './project';
+import { JUMPER_LENGTHS, newProject, newUid, parentFirst, plugged, subtree, uniqueName, validate, wireLengthFor, type Band, type PartInst, type PinRef, type Project, type Wire } from './project';
 import { Sim, STEP } from './sim';
 import { BAND_KINDS, bandK, bandLook, bandMesh, placeBand } from './elastic';
 import { afterShelf, chemistryOf } from './parts/power';
@@ -574,10 +575,11 @@ export class App {
     const inst: PartInst = { uid: 'ghost', type: type.id, name: type.name, params: { ...type.defaults }, parent: null, pos: [0, 0, 0], rot: [0, 0, 0, 1] };
     const ghost = makeView(inst);
     for (const m of viewMeshes(ghost)) {
-      const mat = (m.material as THREE.MeshStandardMaterial);
-      mat.transparent = true;
-      mat.opacity = 0.55;
-      mat.depthWrite = false;
+      for (const mat of (Array.isArray(m.material) ? m.material : [m.material]) as THREE.MeshStandardMaterial[]) {
+        mat.transparent = true;
+        mat.opacity = 0.55;
+        mat.depthWrite = false;
+      }
       m.userData.ghost = true;
       m.castShadow = false;
     }
@@ -728,12 +730,30 @@ export class App {
     this.gridDots.matrixWorldNeedsUpdate = true;
     this.gridDots.visible = true;
   }
+  /** A part (or the ghost of one being put down) on a breadboard: moved the least that puts its
+   *  pins over holes. False if it isn't on one, or has no pins. */
+  private fitInHoles(v: PartView, boardUid: string | undefined) {
+    const board = boardUid ? this.views.get(boardUid) : undefined;
+    if (!board || board.inst.type !== 'breadboard' || !v.build.pins?.length) return false;
+    v.root.updateWorldMatrix(true, true);
+    const pins = v.build.pins.map((d) => new THREE.Vector3(...d.pos).applyMatrix4(v.bodies.get(d.body)!.matrixWorld));
+    const at = new THREE.Vector3().setFromMatrixPosition(v.root.matrixWorld);
+    const to = snapToHoles(board, at, pins);
+    if (!to) return false;
+    // (the root's own frame: its parent's, which is the world for a ghost, the board's body for a part)
+    v.root.parent?.updateWorldMatrix(true, false);
+    if (v.root.parent) v.root.parent.worldToLocal(to);
+    v.root.position.copy(to);
+    v.root.updateMatrixWorld(true);
+    return true;
+  }
   /** A part moved with the arrows: onto the grid (the bench's, or its own grid on the part it's glued
    *  to, along the side it sits on). */
   private snapMoved(v: PartView) {
     if (!this.grid.snap) return;
     const r = v.root;
     const par = v.inst.parent;
+    if (par && this.fitInHoles(v, par.uid)) return; // (on a breadboard: legs into holes)
     if (!par) {
       r.position.x = this.snapTo(r.position.x);
       r.position.z = this.snapTo(r.position.z);
@@ -763,7 +783,8 @@ export class App {
     const m = this.placingPose(hit, pl.spin, true, pl.type);
     m.decompose(pl.ghost.root.position, pl.ghost.root.quaternion, pl.ghost.root.scale);
     const onto = hit.ground ? 'the bench' : this.project.parts.find((p) => p.uid === hit.object.userData.uid)?.name;
-    this.hint(`Click to put ${pl.type.name} on ${onto}${hit.ground ? '' : ' (it gets glued to it)'}  ·  R turn  ·  Shift-click keeps placing  ·  Esc stop`);
+    const inHoles = !hit.ground && this.fitInHoles(pl.ghost, hit.object.userData.uid);
+    this.hint(`Click to put ${pl.type.name} on ${onto}${hit.ground ? '' : inHoles ? ' (its legs go in the holes under them)' : ' (it gets glued to it)'}  ·  R turn  ·  Shift-click keeps placing  ·  Esc stop`);
   }
   private placingClick(ev: PointerEvent) {
     const pl = this.placing!;
@@ -776,7 +797,9 @@ export class App {
     };
     const parent = pl.hit.ground ? null : { uid: pl.hit.object.userData.uid as string, body: pl.hit.object.userData.body as string };
     if (pl.type.fixed && !parent) inst.pinned = true; // (a course put on the bench stays put)
-    this.setWorld(inst, this.placingPose(pl.hit, pl.spin, true, pl.type, inst.params), parent);
+    // (where the ghost is: on a breadboard, moved so its legs are in holes)
+    pl.ghost.root.updateMatrix();
+    this.setWorld(inst, pl.ghost.root.matrix.clone(), parent);
     this.gridDots.visible = false;
     this.project.parts.push(inst);
     this.changed();
@@ -1095,6 +1118,8 @@ export class App {
     for (const w of this.project.wires) {
       if (!inMoved.has(w.a.uid) && !inMoved.has(w.b.uid)) continue;
       if (inMoved.has(w.a.uid) && inMoved.has(w.b.uid)) continue; // both ends move together
+      // (a ready-made jumper keeps its length: it turns red when it can't reach)
+      if (w.jumper) continue;
       const path = this.wirePathLength(w);
       if (path !== null) w.length = wireLengthFor(path);
     }
@@ -1643,17 +1668,7 @@ export class App {
   }
   /** how far a wire goes now: end to end through its bend points (cm); null if an end's part is gone */
   wirePathLength(w: Wire): number | null {
-    const pts: THREE.Vector3[] = [];
-    for (const e of ['a', 'b'] as const) {
-      const l = w.loose?.[e];
-      const p = l ? new THREE.Vector3(...l) : pinWorld(this.views, w[e]);
-      if (!p) return null;
-      pts.push(p);
-    }
-    const all = [pts[0], ...(w.bends ?? []).map((b) => bendWorld(this.views, b)), pts[1]];
-    let s = 0;
-    for (let i = 1; i < all.length; i++) s += all[i].distanceTo(all[i - 1]);
-    return s;
+    return wireReach(this.views, w);
   }
   /** a run's rope for a wire with both plugs on (it holds its length between the pieces it joins) */
   private ropeFor(w: Wire) {
@@ -1688,7 +1703,8 @@ export class App {
     } else if (on) {
       // (building: a wire too short for where it now goes is given the length it needs)
       const path = this.wirePathLength(w);
-      if (path !== null && path > (w.length ?? 0)) {
+      if (w.jumper && path !== null && path > (w.length ?? 0)) this.log(`that ${w.jumper} cm jumper is ${(path - (w.length ?? 0)).toFixed(1)} cm too short to reach there: use a longer one`, 'warn');
+      else if (path !== null && path > (w.length ?? 0)) {
         w.length = wireLengthFor(path);
         this.log(`that wire needed to be longer to reach: it is ${w.length} cm now`);
       }
@@ -1803,8 +1819,9 @@ export class App {
   }
   /** Double-click on a wire: a bend point there (clipped to the part it lies on, or held in the air). */
   private addBend(id: string, point: THREE.Vector3, ev: MouseEvent) {
-    const w = this.project.wires.find((x) => x.id === id), c = this.wires.cables.get(id);
+    const w = this.wiresNow().find((x) => x.id === id), c = this.wires.cables.get(id);
     if (!w || !c) return;
+    const running = this.mode !== 'build' && !!this.runWires;
     // (where it goes in the cable's order: after the holds before the nearest point of the chain)
     let near = 0, bestD = Infinity;
     const p = new THREE.Vector3();
@@ -1814,10 +1831,12 @@ export class App {
     }
     let k = 0;
     for (let j = 1; j < c.holdAt.length - 1; j++) if (c.holdAt[j] < near) k = j;
-    const under = this.stage.pick(ev, [this.stage.partsRoot], false);
-    const uid = under && under.point.distanceTo(point) < 1 ? (under.object.userData.uid as string) : undefined;
+    const under = this.stage.pick(ev, [running ? this.stage.runRoot : this.stage.partsRoot], false);
+    let o: THREE.Object3D | null = under ? under.object : null;
+    while (o && o.userData.uid === undefined) o = o.parent;
+    const uid = under && under.point.distanceTo(point) < 1 ? (o?.userData.uid as string | undefined) : undefined;
     const v = uid ? this.views.get(uid) : undefined, body = v?.bodies.get(v.mountBody);
-    this.snapshot();
+    if (!running) this.snapshot();
     let bend: NonNullable<Wire['bends']>[number];
     if (v && body) {
       body.updateWorldMatrix(true, false);
@@ -1826,16 +1845,23 @@ export class App {
     (w.bends ??= []).splice(k, 0, bend);
     this.selectedWire = id;
     this.selected = null;
-    this.changed(false);
-    this.log(`bend point added${v ? ` (clipped to ${v.inst.name})` : ' (held in the air)'}: drag it to route the wire, double-click it to take it out`);
+    if (running) {
+      this.refreshInspector();
+      console.info(`[wire] ${id}: bend point added in the run${v ? ` on ${v.inst.name}` : ' in the air'}; ${w.bends.length} now (gone when the run stops)`);
+    } else this.changed(false);
+    this.log(`bend point added${v ? ` (clipped to ${v.inst.name})` : ' (held in the air)'}${running ? ' for this run' : ''}: drag it to route the wire, double-click it to take it out`);
   }
   private removeBend(id: string, i: number) {
-    const w = this.project.wires.find((x) => x.id === id);
+    const w = this.wiresNow().find((x) => x.id === id);
     if (!w?.bends?.[i]) return;
-    this.snapshot();
+    const running = this.mode !== 'build' && !!this.runWires;
+    if (!running) this.snapshot();
     w.bends.splice(i, 1);
     if (!w.bends.length) delete w.bends;
-    this.changed(false);
+    if (running) {
+      this.refreshInspector();
+      console.info(`[wire] ${id}: bend point ${i} taken out in the run; ${w.bends?.length ?? 0} left`);
+    } else this.changed(false);
     this.log('bend point taken out');
   }
 
@@ -2274,15 +2300,31 @@ export class App {
       }
     });
     c.addEventListener('dblclick', (ev) => {
-      // building: double-click a wire to put a bend point there; double-click a bend point to take it out
-      if (this.mode === 'build' && !this.wiring && !this.placing) {
+      // double-click a wire to put a bend point there; double-click a bend point to take it out
+      // (building, or running: then only for this run)
+      const running = this.mode !== 'build' && !!this.sim;
+      const partsRoot = running ? this.stage.runRoot : this.stage.partsRoot;
+      if ((this.mode === 'build' || running) && !this.wiring && !this.placing) {
         const got = this.plugAt(ev);
         if (got?.bend !== undefined) return this.removeBend(got.wireId, got.bend);
-        const hit = this.stage.pick(ev, [this.stage.partsRoot, this.wires.group], false);
+        const hit = this.stage.pick(ev, [partsRoot, this.wires.group], false);
         const ud = hit?.object.userData;
         if (hit && ud?.wireId && ud.plug === undefined && ud.bend === undefined) return this.addBend(ud.wireId, hit.point, ev);
       }
-      const v = this.selected ? this.views.get(this.selected) : null;
+      // a part: the camera looks at it (running, the part under the mouse, where it is now)
+      let v = this.selected ? this.views.get(this.selected) : null;
+      if (running) {
+        const hit = this.stage.pick(ev, [partsRoot], false);
+        let o: THREE.Object3D | null = hit ? hit.object : null;
+        while (o && !o.userData.isBody) o = o.parent;
+        const under = o?.userData.uid ? this.views.get(o.userData.uid as string) : null;
+        if (under) v = under;
+        if (v) {
+          this.stage.frame([...v.bodies.values()]);
+          console.info(`[view] run: camera framed on ${v.inst.name}${under ? ' (double-clicked)' : ' (selected)'}`);
+          return;
+        }
+      }
       if (v) this.stage.frame([v.root]);
     });
     window.addEventListener('keydown', (ev) => {
@@ -2846,6 +2888,25 @@ export class App {
     this.dock.open(uid);
   }
 
+  /** The wires that would go into a ribbon with this one: plugged wires whose ends sit next to
+   *  (within 0.6 cm of) the ends of a wire already in, one end by each end, found outward from it. */
+  private ribbonMates(w: Wire): Wire[] {
+    const ends = (x: Wire) => [pinWorld(this.views, x.a), pinWorld(this.views, x.b)];
+    const free = this.project.wires.filter((x) => plugged(x) && !x.ribbon && ends(x).every(Boolean));
+    if (!free.includes(w)) return [w];
+    const out = [w];
+    for (let i = 0; i < out.length; i++) {
+      const [a, b] = ends(out[i]) as THREE.Vector3[];
+      for (const x of free) {
+        if (out.includes(x)) continue;
+        const [c, d] = ends(x) as THREE.Vector3[];
+        const near = (p: THREE.Vector3, q: THREE.Vector3) => p.distanceTo(q) < 0.6;
+        if ((near(a, c) && near(b, d)) || (near(a, d) && near(b, c))) out.push(x);
+      }
+    }
+    return out.slice(0, 40);
+  }
+
   private wireInspector(box: HTMLElement, id: string) {
     const w = this.wiresNow().find((x) => x.id === id);
     if (!w) return;
@@ -2869,18 +2930,62 @@ export class App {
     box.append(el('div', { className: 'field' }, el('label', { textContent: 'Colour' }), color));
     const pa = pinWorld(this.views, w.a), pb = pinWorld(this.views, w.b);
     const minLen = pa && pb ? Math.ceil(pa.distanceTo(pb) * 2) / 2 : 0.5;
+    const building = this.mode === 'build';
+    // (what a change of kind or length goes to: the whole ribbon, which is all one length)
+    const group = () => (w.ribbon ? this.project.wires.filter((x) => x.ribbon === w.ribbon) : [w]);
+    const kind = el('select', { disabled: !building, onchange: (e: Event) => {
+      const v = Number((e.target as HTMLSelectElement).value);
+      this.snapshot();
+      for (const x of group()) {
+        if (v) { x.jumper = v; x.length = v; } else delete x.jumper;
+      }
+      const short = group().map((x) => jumperShort(this.views, x)).reduce((a, b) => Math.max(a, b), 0);
+      this.log(v ? `${group().length > 1 ? `the ribbon's ${group().length} wires are` : 'the wire is'} a ready-made ${v} cm jumper now${short ? `: ${short.toFixed(1)} cm too short to reach (it shows red)` : ''}` : 'the wire is cut to length now: it follows its parts when they move', short ? 'warn' : undefined);
+      this.changed(false);
+    } },
+      el('option', { value: '0', textContent: 'Cut to length', selected: !w.jumper }),
+      ...JUMPER_LENGTHS.map((l) => el('option', { value: String(l), textContent: `Ready-made ${l} cm jumper`, selected: w.jumper === l })));
+    box.append(el('div', { className: 'field' }, el('label', { textContent: 'Wire' }), kind));
     const len = el('input', {
-      type: 'number', min: String(minLen), step: '0.5', value: String(w.length ?? minLen), disabled: this.mode !== 'build',
+      type: 'number', min: String(minLen), step: '0.5', value: String(w.length ?? minLen), disabled: !building || !!w.jumper,
       onchange: (e: Event) => {
         const n = Number((e.target as HTMLInputElement).value);
         if (!(n > 0)) return;
         this.snapshot();
-        w.length = Math.max(minLen, n);
+        for (const x of group()) x.length = Math.max(minLen, n);
         if (n < minLen) this.log(`a wire can't be shorter than the distance between its pins (${minLen} cm): move them closer first`, 'warn');
         this.changed(false);
       },
     });
     box.append(el('div', { className: 'field' }, el('label', { textContent: 'Length (cm)' }), len));
+    const short = jumperShort(this.views, w);
+    if (short) box.append(el('div', { className: 'note warn', textContent: `Too short: this ${w.jumper} cm jumper needs ${short.toFixed(1)} cm more to reach. Pick a longer one, or move the parts closer.` }));
+    // ribbon cables: wires side by side, joined along their length
+    const mates = w.ribbon ? group() : this.ribbonMates(w);
+    if (w.ribbon) {
+      box.append(el('div', { className: 'insp-sub', textContent: `In a ribbon of ${mates.length} wires: they lie side by side, and peel apart near the plugs.` }));
+      if (building) box.append(el('div', { className: 'row' }, el('button', { textContent: 'Split the ribbon', title: 'separate wires again', onclick: () => {
+        this.snapshot();
+        for (const x of mates) delete x.ribbon;
+        this.changed(false);
+        this.log(`ribbon split: ${mates.length} separate wires`);
+        console.info(`[wire] ribbon ${w.ribbon} split into ${mates.length} wires`);
+      } })));
+    } else if (building && mates.length > 1)
+      box.append(el('div', { className: 'row' }, el('button', { textContent: `Make a ribbon (${mates.length} wires)`, title: 'join this wire with the wires beside it (from pins next to its pins, to pins next to its other pins) into one ribbon cable', onclick: () => {
+        this.snapshot();
+        const id = newUid();
+        const L = Math.max(...mates.map((x) => x.length ?? 10));
+        const J = mates.find((x) => x.jumper)?.jumper;
+        for (const x of mates) {
+          x.ribbon = id;
+          x.length = J ?? L;
+          if (J) x.jumper = J;
+        }
+        this.changed(false);
+        this.log(`made a ribbon of ${mates.length} wires, ${J ?? L} cm`);
+        console.info(`[wire] ribbon ${id}: ${mates.length} wires joined, all ${J ?? L} cm`);
+      } })));
     box.append(el('div', { className: 'row' }, el('button', { textContent: 'Delete wire', className: 'danger', disabled: this.mode !== 'build', onclick: () => this.deleteWire(id) })));
   }
 
