@@ -718,9 +718,11 @@ export class Sim {
   private wireRopes: { id: string; ga: Group; gb: Group; aKey: string; bKey: string; la: THREE.Vector3; lb: THREE.Vector3; length: number; peak: number }[] = [];
   /** the pull (N) that snaps a wire: a jumper's pin comes off its header at about this */
   static WIRE_BREAK_N = 5;
-  /** a wire snapped: its id, the pull that did it (N) */
-  onWireSnap: ((id: string, newtons: number) => void) | null = null;
-  /** A wire as a rope between two pins (world points at the start). Wires within one rigid piece need nothing. */
+  /** a wire snapped: its id, the pull that did it (N), and the end that came off its pin (the one on
+   *  the lighter piece: the cable stays on the heavier one) */
+  onWireSnap: ((id: string, newtons: number, end: 'a' | 'b') => void) | null = null;
+  /** A wire as a rope between two pins (world points now: at the start, or later when a plug is
+   *  pushed on mid-run). Wires within one rigid piece need nothing (unless its glue breaks). */
   addWire(id: string, aKey: { uid: string; body: string }, aWorld: THREE.Vector3, bKey: { uid: string; body: string }, bWorld: THREE.Vector3, length: number) {
     const ka = keyOf(aKey.uid, aKey.body), kb = keyOf(bKey.uid, bKey.body);
     const ga = this.byKey.get(ka), gb = this.byKey.get(kb);
@@ -729,22 +731,32 @@ export class Sim {
       // (inside one rigid piece: nothing to do unless glue between its ends breaks)
       const ma = this.members.get(ka), mb = this.members.get(kb);
       if (ma && mb) {
-        const t = ga.rb.translation(); // (bodies start world-aligned)
-        const local = (m: Member, p: THREE.Vector3) => new THREE.Vector3(p.x - t.x, p.y - t.y, p.z - t.z).sub(m.offPos).applyQuaternion(m.offRot.clone().invert());
+        const local = (m: Member, p: THREE.Vector3) => this.toBody(ga, p).sub(m.offPos).applyQuaternion(m.offRot.clone().invert());
         this.latentWires.push({ id, aKey: ka, bKey: kb, aLocal: local(ma, aWorld), bLocal: local(mb, bWorld), length: Math.max(length, aWorld.distanceTo(bWorld)) });
       }
       return false;
     }
-    const ta = ga.rb.translation(), tb = gb.rb.translation(); // (bodies start world-aligned)
     this.wireRopes.push({
       id, ga, gb, aKey: ka, bKey: kb,
-      la: new THREE.Vector3(aWorld.x - ta.x, aWorld.y - ta.y, aWorld.z - ta.z),
-      lb: new THREE.Vector3(bWorld.x - tb.x, bWorld.y - tb.y, bWorld.z - tb.z),
+      la: this.toBody(ga, aWorld),
+      lb: this.toBody(gb, bWorld),
       length: Math.max(length, aWorld.distanceTo(bWorld)),
       peak: 0,
     });
     this.ropes++;
     return true;
+  }
+  /** a world point in a piece's own frame (it may have turned since the start) */
+  private toBody(g: Group, p: THREE.Vector3) {
+    const t = g.rb.translation(), r = g.rb.rotation();
+    return new THREE.Vector3(p.x - t.x, p.y - t.y, p.z - t.z).applyQuaternion(new THREE.Quaternion(r.x, r.y, r.z, r.w).invert());
+  }
+  /** A wire's rope is gone (its plug was pulled off a pin). */
+  removeWire(id: string) {
+    const n = this.wireRopes.length + this.latentWires.length;
+    this.wireRopes = this.wireRopes.filter((r) => r.id !== id);
+    this.latentWires = this.latentWires.filter((r) => r.id !== id);
+    return this.wireRopes.length + this.latentWires.length < n;
   }
   /** each step: tight wires pull their ends together; too hard a pull snaps one */
   private pullWires() {
@@ -775,8 +787,10 @@ export class Sim {
       r.peak = Math.max(r.peak, newtons);
       if (newtons > Sim.WIRE_BREAK_N || over > r.length * 0.5 + 2) {
         this.wireRopes.splice(i, 1);
-        console.info(`[wire] ${r.id} snapped: pulled with ${newtons.toFixed(1)} N, ${over.toFixed(2)} cm past its length`);
-        this.onWireSnap?.(r.id, newtons);
+        // (the plug on the piece that is getting away comes off; a fixed one never moves)
+        const end: 'a' | 'b' = r.ga.fixed ? 'b' : r.gb.fixed ? 'a' : r.ga.rb.mass() < r.gb.rb.mass() ? 'a' : 'b';
+        console.info(`[wire] ${r.id} snapped: pulled with ${newtons.toFixed(1)} N, ${over.toFixed(2)} cm past its length; its ${end} end came off its pin`);
+        this.onWireSnap?.(r.id, newtons, end);
         continue;
       }
       const imp = dir.multiplyScalar(f * STEP);

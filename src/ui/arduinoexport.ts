@@ -5,7 +5,7 @@
 // the circuit check found about its pins on a real board. MicroPython programs: main.py and how to
 // put it on the board (Thonny).
 import type { Issue } from '../elec/check';
-import type { Project } from '../project';
+import { plugged, type Project } from '../project';
 import type { PartView } from '../views';
 import { BOARD_FQBN, CHOICES, CORES } from './realboard';
 
@@ -130,7 +130,7 @@ export function sketchFiles(project: Project, views: Map<string, PartView>, uid:
     parent.set(k, r);
     return r;
   };
-  for (const w of project.wires) parent.set(find(`${w.a.uid}/${w.a.pin}`), find(`${w.b.uid}/${w.b.pin}`));
+  for (const w of project.wires.filter(plugged)) parent.set(find(`${w.a.uid}/${w.a.pin}`), find(`${w.b.uid}/${w.b.pin}`));
   const pinName = (key: string) => {
     const [u, ...rest] = key.split('/');
     const pin = rest.join('/');
@@ -138,7 +138,7 @@ export function sketchFiles(project: Project, views: Map<string, PartView>, uid:
     const def = pv?.build.pins?.find((p) => p.id === pin);
     return `${pv?.inst.name ?? u} ${def?.label ?? pin}`;
   };
-  const all = [...new Set(project.wires.flatMap((w) => [`${w.a.uid}/${w.a.pin}`, `${w.b.uid}/${w.b.pin}`]))];
+  const all = [...new Set(project.wires.filter(plugged).flatMap((w) => [`${w.a.uid}/${w.a.pin}`, `${w.b.uid}/${w.b.pin}`]))];
   let any = false;
   for (const p of v.build.pins ?? []) {
     const k = `${uid}/${p.id}`;

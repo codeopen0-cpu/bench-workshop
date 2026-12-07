@@ -4,7 +4,7 @@
 // drives). Run it again after a change: what went away shows as fixed.
 import type { PinDef } from '../parts/types';
 import { boardPinIssues } from './boardpins';
-import type { Project } from '../project';
+import { plugged, type Project } from '../project';
 import type { PartView } from '../views';
 
 export interface Issue {
@@ -69,14 +69,14 @@ export function checkCircuit(project: Project, views: Map<string, PartView>, pro
     for (let i = 1; i < grounds.length; i++) union(grounds[0], grounds[i]);
     for (const [a, b] of ((v.build as any).shorts ?? []) as [string, string][]) union(`${v.inst.uid}/${a}`, `${v.inst.uid}/${b}`);
   }
-  for (const w of project.wires) union(`${w.a.uid}/${w.a.pin}`, `${w.b.uid}/${w.b.pin}`);
+  for (const w of project.wires) if (plugged(w)) union(`${w.a.uid}/${w.a.pin}`, `${w.b.uid}/${w.b.pin}`);
   const nets = new Map<string, PinAt[]>();
   for (const [k, p] of pins) {
     const r = find(k);
     if (!nets.has(r)) nets.set(r, []);
     nets.get(r)!.push(p);
   }
-  const wired = new Set(project.wires.flatMap((w) => [`${w.a.uid}/${w.a.pin}`, `${w.b.uid}/${w.b.pin}`]));
+  const wired = new Set(project.wires.filter(plugged).flatMap((w) => [`${w.a.uid}/${w.a.pin}`, `${w.b.uid}/${w.b.pin}`]));
   const nm = (p: PinAt) => `${p.view.inst.name} ${p.pin.label ?? p.pin.id}`;
   const netOf = (uid: string, pin: string) => nets.get(find(`${uid}/${pin}`)) ?? [];
 

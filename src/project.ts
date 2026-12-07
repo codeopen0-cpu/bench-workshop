@@ -26,7 +26,15 @@ export interface Wire {
   color: string;
   /** cable length, cm: it can slacken but never stretch; pulled tight it drags the part at its other end */
   length?: number;
+  /** an end pulled off its pin: where its plug lies now (world, cm). `a`/`b` still name the pin it
+   *  was on, so it can go back. */
+  loose?: { a?: V3; b?: V3 };
+  /** places along the cable where it is clipped (in order from a to b): on a part (in its mount
+   *  body's frame) or, without `uid`, held in the air (world) */
+  bends?: { uid?: string; p: V3 }[];
 }
+/** both ends on their pins (so it carries current) */
+export const plugged = (w: Wire) => !w.loose?.a && !w.loose?.b;
 export interface Program {
   lang: 'js' | 'arduino' | 'python'; // JavaScript, simple Arduino C++ (translated to JavaScript), or MicroPython (RP2040 boards: the real MicroPython runs it)
   source: string;
@@ -136,7 +144,8 @@ export function validate(data: any): { project: Project | null; problems: string
       problems.push('a wire to a missing part was left out');
       continue;
     }
-    wires.push({ id: w.id || newUid(), a: { uid: w.a.uid, pin: String(w.a.pin) }, b: { uid: w.b.uid, pin: String(w.b.pin) }, color: w.color || '#e04848', length: Number(w.length) > 0 ? Number(w.length) : undefined });
+    wires.push({ id: w.id || newUid(), a: { uid: w.a.uid, pin: String(w.a.pin) }, b: { uid: w.b.uid, pin: String(w.b.pin) }, color: w.color || '#e04848', length: Number(w.length) > 0 ? Number(w.length) : undefined,
+      ...looseAndBends(w, uids) });
   }
   const programs: Record<string, Program> = {};
   for (const [uid, prog] of Object.entries<any>(data.programs ?? {}))
@@ -195,6 +204,19 @@ export function subtree(parts: PartInst[], uid: string): Set<string> {
         out.add(p.uid);
         grew = true;
       }
+  }
+  return out;
+}
+
+const v3 = (a: any): V3 | undefined => (Array.isArray(a) && a.length === 3 && a.every((x: any) => Number.isFinite(Number(x))) ? (a.map(Number) as V3) : undefined);
+/** a saved wire's unplugged ends and bend points, checked */
+function looseAndBends(w: any, uids: Set<string>): Pick<Wire, 'loose' | 'bends'> {
+  const out: Pick<Wire, 'loose' | 'bends'> = {};
+  const la = v3(w.loose?.a), lb = v3(w.loose?.b);
+  if (la || lb) out.loose = { ...(la ? { a: la } : {}), ...(lb ? { b: lb } : {}) };
+  if (Array.isArray(w.bends)) {
+    const bends = w.bends.slice(0, 32).map((b: any) => ({ uid: typeof b?.uid === 'string' && uids.has(b.uid) ? b.uid : undefined, p: v3(b?.p) })).filter((b: any) => b.p);
+    if (bends.length) out.bends = bends.map((b: any) => (b.uid ? { uid: b.uid, p: b.p } : { p: b.p }));
   }
   return out;
 }

@@ -22,7 +22,8 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   "split to objects", can each be their own part, put down as they sat in the model), import a KiCad board (pins, copper and its
   3D look), or make a board in the app.
 - **Run** real physics (Rapier): motors have their real torque, servos stall when the load is too
-  heavy, wires have a length, pull what they're attached to and snap if stretched too far. Pick
+  heavy, wires have a length, pull what they're attached to and pull off their pin if stretched
+  too far. Pick
   things up while it runs (WASD carries them, right-drag turns the camera), shove them with a ball
   (Shift), and change gravity. The mouse wheel flies the camera forward and back (Ctrl + wheel
   zooms).
@@ -34,7 +35,9 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
   and propeller works, of what it can take, with the most so far; find what's too weak before
   buying it. **Balance**: each build's weight, centre of mass, what it stands on and how far it can
   lean before it tips over.
-- **Wire** pins together. Power, shorts, floating inputs and over-voltage are checked as it runs, and
+- **Wire** pins together with jumper wires that hang, drape over parts and lie on the bench, with a
+  plug on each end: drag a plug to pull it off its pin and push it onto another (also while it
+  runs), or leave it lying loose; double-click a wire for a bend point to route it. Power, shorts, floating inputs and over-voltage are checked as it runs, and
   **Check** reads the wiring without running it, including what works on the bench but not on the
   real board: ESP32 flash and input-only pins, boot pins, ADC2 with Wi-Fi, the USB serial's pins,
   ESP8266 / S3 / C3 boot and USB pins, 5 V signals into 3.3 V pins, servos powered through the board.
@@ -210,7 +213,7 @@ and `registry/GUIDE.md` for making a library.
 |---|---|
 | `src/parts/catalog.ts` | the parts bin: shape, weight, colliders, joints, motors of every part |
 | `src/project.ts` | the project file: parts, what each is glued to, where |
-| `src/sim.ts` | physics: glued parts are merged into single rigid bodies, actuators are joint motors, wires are ropes |
+| `src/sim.ts` | physics: glued parts are merged into single rigid bodies, actuators are joint motors, wires are ropes (`src/cable.ts` draws them as floppy cables with plugs) |
 | `src/glue.ts` | what each glued joint and motor carries every step (and glue giving way) |
 | `src/elec/` | circuits (nets, drives, I2C), what each part does, programmable boards |
 | `src/sketch/` | sketches: the Arduino-style runtime in its own thread, the C++ to JavaScript translator |

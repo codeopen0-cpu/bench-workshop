@@ -23,11 +23,12 @@ import { BenchNetwork, DEFAULT_WIFI } from './net/wifi';
 import { fetchRegistry, installed, installFromRegistry, librariesUsed, missingTypes, onLibrariesChanged } from './lib/store';
 import { cameraHook } from './lib/runtime';
 import { benchAudio } from './lib/sound';
-import { addPinMarkers, pinDef, pinWorld, removePinMarkers, WIRE_COLORS, WireLayer } from './wiring';
+import { addPinMarkers, bendWorld, pinDef, pinFacing, pinWorld, removePinMarkers, WIRE_COLORS, WireLayer } from './wiring';
+import { PLUG_L } from './cable';
 import { CATEGORIES, PART_BY_ID, PARTS } from './parts/catalog';
 import { materialChoices } from './parts/heat';
 import type { PartType, Q4, V3 } from './parts/types';
-import { newProject, newUid, parentFirst, subtree, uniqueName, validate, wireLengthFor, type Band, type PartInst, type PinRef, type Project } from './project';
+import { newProject, newUid, parentFirst, plugged, subtree, uniqueName, validate, wireLengthFor, type Band, type PartInst, type PinRef, type Project, type Wire } from './project';
 import { Sim, STEP } from './sim';
 import { BAND_KINDS, bandK, bandLook, bandMesh, placeBand } from './elastic';
 import { afterShelf, chemistryOf } from './parts/power';
@@ -149,6 +150,11 @@ export class App {
   wireStart: PinRef | null = null;
   selectedWire: string | null = null;
   wires = new WireLayer();
+  /** the wires as they are in this run (plugs pulled off and pushed on elsewhere): a copy of the
+   *  project's, dropped at Stop */
+  runWires: Wire[] | null = null;
+  /** a plug (or a bend point) being pulled about by the mouse */
+  private plugDrag: { wireId: string; end?: 'a' | 'b'; bend?: number; from: THREE.Vector3; plane: THREE.Plane; pulled: boolean; loose: boolean; sx: number; sy: number } | null = null;
   dock: Dock;
   net: BenchNetwork | null = null;
   webView = new WebView();
@@ -1086,12 +1092,11 @@ export class App {
    *  of parts not being moved keep the length they have. (While running, wires keep their length.) */
   stretchWires(moved: string) {
     const inMoved = subtree(this.project.parts, moved); // the part and everything glued to it
-    const pa = new THREE.Vector3(), pb = new THREE.Vector3();
     for (const w of this.project.wires) {
       if (!inMoved.has(w.a.uid) && !inMoved.has(w.b.uid)) continue;
       if (inMoved.has(w.a.uid) && inMoved.has(w.b.uid)) continue; // both ends move together
-      if (!pinWorld(this.views, w.a, pa) || !pinWorld(this.views, w.b, pb)) continue;
-      w.length = wireLengthFor(pa.distanceTo(pb));
+      const path = this.wirePathLength(w);
+      if (path !== null) w.length = wireLengthFor(path);
     }
   }
 
@@ -1155,6 +1160,8 @@ export class App {
       names.push(this.nameOf(gone));
       this.project.parts = this.project.parts.filter((p) => p.uid !== gone);
       this.project.wires = this.project.wires.filter((w) => w.a.uid !== gone && w.b.uid !== gone);
+      for (const w of this.project.wires) // (bend points clipped to it stay where they are, in the air)
+        if (w.bends) w.bends = w.bends.map((b) => (b.uid === gone ? { p: bendWorld(this.views, b).toArray() as V3 } : b));
       if (this.project.belts) this.project.belts = this.project.belts.filter((b) => b.a !== gone && b.b !== gone);
       if (this.project.bands) this.project.bands = this.project.bands.filter((b) => b.a.uid !== gone && b.b.uid !== gone);
       delete this.project.programs[gone];
@@ -1194,7 +1201,8 @@ export class App {
     this.project.parts.push(...copies);
     for (const w of [...this.project.wires]) // wires between copied parts are copied too
       if (map.has(w.a.uid) && map.has(w.b.uid))
-        this.project.wires.push({ ...w, id: newUid(), a: { ...w.a, uid: map.get(w.a.uid)! }, b: { ...w.b, uid: map.get(w.b.uid)! } });
+        this.project.wires.push({ ...JSON.parse(JSON.stringify(w)), id: newUid(), a: { ...w.a, uid: map.get(w.a.uid)! }, b: { ...w.b, uid: map.get(w.b.uid)! },
+          ...(w.bends ? { bends: w.bends.map((b) => (b.uid && map.has(b.uid) ? { uid: map.get(b.uid)!, p: [...b.p] as V3 } : { ...b, p: [...b.p] as V3 })) } : {}) });
     for (const b of [...(this.project.bands ?? [])]) // (and rubber bands and strings between them)
       if (map.has(b.a.uid) && map.has(b.b.uid))
         this.project.bands!.push({ ...JSON.parse(JSON.stringify(b)), id: newUid(), a: { ...b.a, uid: map.get(b.a.uid)! }, b: { ...b.b, uid: map.get(b.b.uid)! } });
@@ -1387,17 +1395,14 @@ export class App {
       this.sim.glue = this.glueCheck = new GlueCheck(this.sim, bonds, this.project.glue ?? DEFAULT_GLUE, (m, l) => this.log(m, l));
       this.glueCheck.watching = () => this.loads.open;
       if ((this.project.gravity ?? 1) !== 1) this.sim.setGravity(this.project.gravity ?? 1);
-      for (const w of this.project.wires) {
-        const va = this.views.get(w.a.uid), vb = this.views.get(w.b.uid);
-        const da = va && pinDef(va, w.a.pin), db = vb && pinDef(vb, w.b.pin);
-        const pa = pinWorld(this.views, w.a), pb = pinWorld(this.views, w.b);
-        if (da && db && pa && pb) this.sim.addWire(w.id, { uid: w.a.uid, body: da.body }, pa, { uid: w.b.uid, body: db.body }, pb, w.length ?? wireLengthFor(pa.distanceTo(pb)));
-      }
+      this.runWires = JSON.parse(JSON.stringify(this.project.wires)) as Wire[];
+      for (const w of this.runWires) if (plugged(w)) this.ropeFor(w);
       if (this.sim.ropes) console.info(`[bench] ${this.sim.ropes} wires hold their length between moving pieces (they snap past ${Sim.WIRE_BREAK_N} N)`);
-      this.sim.onWireSnap = (id, n) => {
-        const w = this.project.wires.find((x) => x.id === id);
-        this.circuit?.snapWire(id);
-        if (w) this.log(`a wire snapped: ${this.nameOf(w.a.uid)} ${w.a.pin} to ${this.nameOf(w.b.uid)} ${w.b.pin} (pulled with ${n.toFixed(1)} N). It's back when you press Stop; give it more length (select it) if it needs to stretch.`, 'warn');
+      this.sim.onWireSnap = (id, n, end) => {
+        const w = this.runWires?.find((x) => x.id === id);
+        if (!w) return;
+        this.unplug(w, end, `pulled with ${n.toFixed(1)} N`);
+        this.log(`a wire was pulled off its pin: ${this.pinLabel(w[end])} (${n.toFixed(1)} N). Drag its plug back onto a pin, or press Stop; give it more length (select it) if it needs to reach further.`, 'warn');
       };
       this.net = new BenchNetwork(this.project.wifi ?? DEFAULT_WIFI, (m, l) => this.log(m, l));
       const hooks: DeviceHooks = {
@@ -1420,7 +1425,10 @@ export class App {
       const devices = views.map((v) => DEVICE_MAKERS[v.inst.type]?.(v, hooks, this.project) ?? null).filter((d): d is Device => !!d);
       for (const d of devices) if (PART_BY_ID.get(d.view.inst.type)?.programmable) this.dock.appendSerial(d.view.inst.uid, '\n--- run started ---\n');
       this.circuit = new Circuit(this.project, views, devices, this.sim, (m, l) => this.log(m, l));
+      this.circuit.wiresNow = this.runWires;
       this.circuit.build();
+      this.wires.freeEnds = true;
+      this.wires.wakeAll();
       this.pinGraph.restart();
       this.loadWatch.reset();
     } catch (e) {
@@ -1430,6 +1438,8 @@ export class App {
       this.circuit = null;
       this.sim?.dispose();
       this.sim = null;
+      this.runWires = null;
+      this.wires.freeEnds = false;
       this.stage.runRoot.clear();
       this.mode = 'build';
       this.rebuild();
@@ -1478,6 +1488,12 @@ export class App {
     this.pourActive = false;
     this.sim?.dispose();
     this.sim = null;
+    // (the wires as they were built: plugs pulled off in the run are back on)
+    this.runWires = null;
+    this.wires.freeEnds = false;
+    this.wires.drag = null;
+    this.plugDrag = null;
+    this.wires.wakeAll();
     this.stage.runRoot.clear();
     this.grabLine.visible = false;
     this.hand.hide();
@@ -1537,10 +1553,9 @@ export class App {
         this.hand.place(gp, this.stage.camera);
       }
     }
-    const broken = this.circuit?.broken;
     // the camera never rolls, whatever turned it
     if (this.stage.camera.up.y !== 1) this.stage.camera.up.set(0, 1, 0);
-    this.wires.sync(broken?.size ? this.project.wires.filter((w) => !broken.has(w.id)) : this.project.wires, this.views, this.selectedWire);
+    this.wires.sync(this.wiresNow(), this.views, this.selectedWire, dt);
     if (Math.floor(t / 200) !== Math.floor((t - dt * 1000) / 200)) this.refreshReadouts();
     if (this.project.belts?.length || this.beltMeshes.size) this.drawBelts();
     if (this.project.bands?.length || this.bandMeshes.size) this.drawBands();
@@ -1619,6 +1634,209 @@ export class App {
     this.rubber.visible = false;
     if (id) this.selectedWire = id;
     this.refreshAll();
+  }
+
+  // ------------------------------------------------------------------------------------ plugs
+  /** the wires as they are now: in a run its own copy (plugs come off and go on elsewhere), else the project's */
+  wiresNow() {
+    return this.runWires ?? this.project.wires;
+  }
+  /** how far a wire goes now: end to end through its bend points (cm); null if an end's part is gone */
+  wirePathLength(w: Wire): number | null {
+    const pts: THREE.Vector3[] = [];
+    for (const e of ['a', 'b'] as const) {
+      const l = w.loose?.[e];
+      const p = l ? new THREE.Vector3(...l) : pinWorld(this.views, w[e]);
+      if (!p) return null;
+      pts.push(p);
+    }
+    const all = [pts[0], ...(w.bends ?? []).map((b) => bendWorld(this.views, b)), pts[1]];
+    let s = 0;
+    for (let i = 1; i < all.length; i++) s += all[i].distanceTo(all[i - 1]);
+    return s;
+  }
+  /** a run's rope for a wire with both plugs on (it holds its length between the pieces it joins) */
+  private ropeFor(w: Wire) {
+    if (!this.sim) return;
+    const va = this.views.get(w.a.uid), vb = this.views.get(w.b.uid);
+    const da = va && pinDef(va, w.a.pin), db = vb && pinDef(vb, w.b.pin);
+    const pa = pinWorld(this.views, w.a), pb = pinWorld(this.views, w.b);
+    if (da && db && pa && pb) this.sim.addWire(w.id, { uid: w.a.uid, body: da.body }, pa, { uid: w.b.uid, body: db.body }, pb, w.length ?? wireLengthFor(pa.distanceTo(pb)));
+  }
+  /** Take a wire's plug off its pin: the end lies loose where it is (running, it falls). */
+  private unplug(w: Wire, end: 'a' | 'b', why: string) {
+    if (w.loose?.[end]) return;
+    const at = this.wires.endAt(w.id, end) ?? pinWorld(this.views, w[end]) ?? new THREE.Vector3(0, 1, 0);
+    w.loose = { ...w.loose, [end]: at.toArray().map((x) => Math.round(x * 1000) / 1000) as V3 };
+    if (this.sim && this.runWires) {
+      const had = this.sim.removeWire(w.id);
+      if (this.circuit) this.circuit.dirty = true;
+      console.info(`[wire] ${w.id}: ${end} end off ${w[end].uid}/${w[end].pin} (${why}); ${had ? 'its rope is gone' : 'it had no rope (same piece)'}; the circuit is redone without it`);
+    } else console.info(`[wire] ${w.id}: ${end} end off ${w[end].uid}/${w[end].pin} (${why}), lies at (${w.loose[end]!.join(', ')})`);
+  }
+  /** Push a wire's plug onto a pin. */
+  private plugIn(w: Wire, end: 'a' | 'b', pin: PinRef) {
+    w[end] = { uid: pin.uid, pin: pin.pin };
+    if (w.loose) {
+      delete w.loose[end];
+      if (!w.loose.a && !w.loose.b) delete w.loose;
+    }
+    const on = plugged(w);
+    if (this.sim && this.runWires) {
+      if (on) this.ropeFor(w);
+      if (this.circuit) this.circuit.dirty = true;
+    } else if (on) {
+      // (building: a wire too short for where it now goes is given the length it needs)
+      const path = this.wirePathLength(w);
+      if (path !== null && path > (w.length ?? 0)) {
+        w.length = wireLengthFor(path);
+        this.log(`that wire needed to be longer to reach: it is ${w.length} cm now`);
+      }
+    }
+    const other = end === 'a' ? 'b' : 'a';
+    this.log(`plug pushed onto ${this.pinLabel(pin)}${on ? `: it connects to ${this.pinLabel(w[other])}` : ' (its other end is still loose)'}`);
+    console.info(`[wire] ${w.id}: ${end} end on ${pin.uid}/${pin.pin}; ${on ? 'both ends on, it carries current' : 'other end loose'}${this.sim ? ', circuit redone' : ''}`);
+  }
+  /** the plug or bend point (of the selected wire) nearest the mouse on screen, within 12 px */
+  private plugAt(ev: { clientX: number; clientY: number }) {
+    const r = this.stage.renderer.domElement.getBoundingClientRect();
+    let best: { wireId: string; end?: 'a' | 'b'; bend?: number; at: THREE.Vector3; d: number } | null = null;
+    const p = new THREE.Vector3();
+    const consider = (o: THREE.Object3D, wireId: string, end?: 'a' | 'b', bend?: number) => {
+      if (!o.visible || !o.parent) return;
+      p.copy(o.position).project(this.stage.camera);
+      if (p.z > 1) return;
+      const x = (p.x * 0.5 + 0.5) * r.width + r.left, y = (-p.y * 0.5 + 0.5) * r.height + r.top;
+      const d = Math.hypot(x - ev.clientX, y - ev.clientY) - (bend !== undefined ? 3 : 0);
+      if (d < 12 && (!best || d < best.d)) best = { wireId, end, bend, at: o.position.clone(), d };
+    };
+    for (const [id, c] of this.wires.cables) {
+      consider(c.plugs[0], id, 'a');
+      consider(c.plugs[1], id, 'b');
+    }
+    for (const h of this.wires.handles) if (h.visible) consider(h, h.userData.wireId, undefined, h.userData.bend);
+    return best as { wireId: string; end?: 'a' | 'b'; bend?: number; at: THREE.Vector3; d: number } | null;
+  }
+  private startPlugDrag(got: { wireId: string; end?: 'a' | 'b'; bend?: number; at: THREE.Vector3 }, ev: PointerEvent) {
+    const w = this.wiresNow().find((x) => x.id === got.wireId);
+    if (!w) return false;
+    if (got.bend !== undefined && this.mode !== 'build') return false;
+    const n = new THREE.Vector3();
+    this.stage.camera.getWorldDirection(n);
+    this.plugDrag = { wireId: got.wireId, end: got.end, bend: got.bend, from: got.at.clone(), plane: new THREE.Plane().setFromNormalAndCoplanarPoint(n, got.at), pulled: false, loose: !!(got.end && w.loose?.[got.end]), sx: ev.clientX, sy: ev.clientY };
+    this.stage.orbit.enabled = false;
+    if (got.end) this.hint(this.plugDrag.loose ? 'Carry the plug onto a pin to push it on' : `${this.pinLabel(w[got.end])}: pull to take the plug off`);
+    return true;
+  }
+  /** how far (cm) a plug must be pulled before it comes off its pin */
+  static PLUG_PULL_CM = 0.8;
+  private movePlugDrag(ev: PointerEvent) {
+    const g = this.plugDrag!;
+    const w = this.wiresNow().find((x) => x.id === g.wireId);
+    const target = this.stage.rayAt(ev).intersectPlane(g.plane, new THREE.Vector3());
+    if (!w || !target) return;
+    if (!g.pulled) {
+      const need = g.end && !g.loose ? App.PLUG_PULL_CM : 0;
+      if (Math.hypot(ev.clientX - g.sx, ev.clientY - g.sy) < 5 || target.distanceTo(g.from) < need) return;
+      g.pulled = true;
+      if (this.mode === 'build') this.snapshot();
+      if (g.end) {
+        if (!g.loose) this.unplug(w, g.end, 'pulled by hand');
+        this.wires.drag = { wireId: w.id, end: g.end, at: target.clone() };
+        for (const v of this.views.values()) if (v.build.pins?.length) addPinMarkers(v); // (every pin, to push it onto)
+      }
+    }
+    target.y = Math.max(0.2, target.y);
+    if (g.end) {
+      const pin = this.pinAt(ev);
+      const pw = pin && pinWorld(this.views, pin), f = pin && pinFacing(this.views, pin);
+      if (pin && pw && f) {
+        this.wires.drag!.at.copy(pw).addScaledVector(f, PLUG_L);
+        this.hint(`${this.pinLabel(pin)}: let go to push the plug on`);
+      } else {
+        this.wires.drag!.at.copy(target);
+        this.hint(this.mode === 'build' ? 'Carrying the plug: let go over a pin to push it on, anywhere else to leave it lying there' : 'Carrying the plug: let go over a pin to push it on, anywhere else to drop it');
+      }
+    } else if (g.bend !== undefined && w.bends?.[g.bend]) {
+      // a bend point: onto the part under the mouse (it rides on it), or in the air where it is
+      const hit = this.stage.pick(ev, [this.stage.partsRoot], true);
+      const uid = hit?.object.userData.uid as string | undefined;
+      const v = uid ? this.views.get(uid) : undefined;
+      const at = hit ? hit.point.clone().addScaledVector(hit.normal ?? new THREE.Vector3(0, 1, 0), 0.15) : target;
+      at.y = Math.max(0.15, at.y);
+      const body = v?.bodies.get(v.mountBody);
+      if (v && body) {
+        body.updateWorldMatrix(true, false);
+        w.bends[g.bend] = { uid: v.inst.uid, p: body.worldToLocal(at).toArray().map((x) => Math.round(x * 1000) / 1000) as V3 };
+      } else w.bends[g.bend] = { p: at.toArray().map((x) => Math.round(x * 1000) / 1000) as V3 };
+      this.hint(v ? `Bend point on ${v.inst.name}: let go to clip it there` : 'Bend point in the air: let go to leave it there  ·  double-click it to take it out');
+    }
+  }
+  /** let go of a plug or bend point; false if it was only a click (no pull) */
+  private endPlugDrag(ev: PointerEvent) {
+    const g = this.plugDrag!;
+    this.plugDrag = null;
+    this.stage.orbit.enabled = true;
+    if (!g.pulled) return false;
+    const w = this.wiresNow().find((x) => x.id === g.wireId);
+    if (w && g.end) {
+      const at = this.wires.drag?.at.clone() ?? g.from.clone();
+      this.wires.drag = null;
+      const pin = this.pinAt(ev);
+      if (pin) this.plugIn(w, g.end, pin);
+      else {
+        // building: it lies on whatever is under the mouse; running: it drops from the hand
+        if (this.mode === 'build') {
+          const hit = this.stage.pick(ev, [this.stage.partsRoot], true);
+          if (hit) at.copy(hit.point).addScaledVector(hit.normal ?? new THREE.Vector3(0, 1, 0), 0.13);
+        }
+        w.loose = { ...w.loose, [g.end]: at.toArray().map((x) => Math.round(x * 1000) / 1000) as V3 };
+        this.log(`a wire's plug is loose (it was on ${this.pinLabel(w[g.end])}): drag it onto a pin to push it on`);
+        console.info(`[wire] ${w.id}: ${g.end} end left loose at (${w.loose[g.end]!.join(', ')})`);
+      }
+      this.refreshMarkers();
+    } else if (w && g.bend !== undefined) console.info(`[wire] ${w.id}: bend point ${g.bend} now ${w.bends?.[g.bend]?.uid ? `on ${w.bends[g.bend].uid}` : 'in the air'} at (${w.bends?.[g.bend]?.p.join(', ')})`);
+    if (this.mode === 'build') this.changed(false);
+    else this.refreshInspector();
+    this.hint('');
+    return true;
+  }
+  /** Double-click on a wire: a bend point there (clipped to the part it lies on, or held in the air). */
+  private addBend(id: string, point: THREE.Vector3, ev: MouseEvent) {
+    const w = this.project.wires.find((x) => x.id === id), c = this.wires.cables.get(id);
+    if (!w || !c) return;
+    // (where it goes in the cable's order: after the holds before the nearest point of the chain)
+    let near = 0, bestD = Infinity;
+    const p = new THREE.Vector3();
+    for (let i = 0; i < c.n; i++) {
+      const d = c.at(i, p).distanceToSquared(point);
+      if (d < bestD) { bestD = d; near = i; }
+    }
+    let k = 0;
+    for (let j = 1; j < c.holdAt.length - 1; j++) if (c.holdAt[j] < near) k = j;
+    const under = this.stage.pick(ev, [this.stage.partsRoot], false);
+    const uid = under && under.point.distanceTo(point) < 1 ? (under.object.userData.uid as string) : undefined;
+    const v = uid ? this.views.get(uid) : undefined, body = v?.bodies.get(v.mountBody);
+    this.snapshot();
+    let bend: NonNullable<Wire['bends']>[number];
+    if (v && body) {
+      body.updateWorldMatrix(true, false);
+      bend = { uid: v.inst.uid, p: body.worldToLocal(point.clone()).toArray().map((x) => Math.round(x * 1000) / 1000) as V3 };
+    } else bend = { p: point.toArray().map((x) => Math.round(x * 1000) / 1000) as V3 };
+    (w.bends ??= []).splice(k, 0, bend);
+    this.selectedWire = id;
+    this.selected = null;
+    this.changed(false);
+    this.log(`bend point added${v ? ` (clipped to ${v.inst.name})` : ' (held in the air)'}: drag it to route the wire, double-click it to take it out`);
+  }
+  private removeBend(id: string, i: number) {
+    const w = this.project.wires.find((x) => x.id === id);
+    if (!w?.bends?.[i]) return;
+    this.snapshot();
+    w.bends.splice(i, 1);
+    if (!w.bends.length) delete w.bends;
+    this.changed(false);
+    this.log('bend point taken out');
   }
 
   // ------------------------------------------------------------------------------------ the hand
@@ -1815,6 +2033,15 @@ export class App {
         return;
       }
       if (this.mode !== 'build' && ev.button === 0 && this._ins?.mode) { this._ins.click(ev); return; }
+      // a wire's plug (pull it off its pin, carry it, push it onto another) or a bend point
+      if (ev.button === 0 && !ev.ctrlKey && !ev.shiftKey && !this.placing && !this.wiring && !this.gluing && !this.banding && !this.belting && !this._ins?.mode
+        && !(this.mode !== 'build' && this.water.pour) && !(this.stage.gizmo as any).axis) {
+        const got = this.plugAt(ev);
+        if (got && this.startPlugDrag(got, ev)) {
+          c.setPointerCapture(ev.pointerId);
+          return;
+        }
+      }
       if (this.mode !== 'build' && ev.button === 0 && this.sim) {
         if (this.water.pour && !ev.ctrlKey) {
           const src = this.pourSource(ev);
@@ -1887,6 +2114,11 @@ export class App {
         this.moveMarquee(ev);
         return;
       }
+      if (this.plugDrag) {
+        this.lastPointer = ev;
+        this.movePlugDrag(ev);
+        return;
+      }
       if (this.placing) this.placingMove(ev);
       if (this.wiring) this.wiringMove(ev);
       const prevPointer = this.lastPointer;
@@ -1933,6 +2165,7 @@ export class App {
     c.addEventListener('pointerup', (ev) => {
       const d = this.pointerDown;
       this.pointerDown = null;
+      if (this.plugDrag && this.endPlugDrag(ev)) return;
       if (this.pourActive) {
         this.pourActive = false;
         this.sim?.fluid.pour(null);
@@ -2040,7 +2273,15 @@ export class App {
         this.hand.hide();
       }
     });
-    c.addEventListener('dblclick', () => {
+    c.addEventListener('dblclick', (ev) => {
+      // building: double-click a wire to put a bend point there; double-click a bend point to take it out
+      if (this.mode === 'build' && !this.wiring && !this.placing) {
+        const got = this.plugAt(ev);
+        if (got?.bend !== undefined) return this.removeBend(got.wireId, got.bend);
+        const hit = this.stage.pick(ev, [this.stage.partsRoot, this.wires.group], false);
+        const ud = hit?.object.userData;
+        if (hit && ud?.wireId && ud.plug === undefined && ud.bend === undefined) return this.addBend(ud.wireId, hit.point, ev);
+      }
       const v = this.selected ? this.views.get(this.selected) : null;
       if (v) this.stage.frame([v.root]);
     });
@@ -2606,10 +2847,24 @@ export class App {
   }
 
   private wireInspector(box: HTMLElement, id: string) {
-    const w = this.project.wires.find((x) => x.id === id);
+    const w = this.wiresNow().find((x) => x.id === id);
     if (!w) return;
+    const end = (e: 'a' | 'b') => (w.loose?.[e] ? `(loose, was on ${this.pinLabel(w[e])})` : this.pinLabel(w[e]));
     box.append(el('div', { className: 'insp-title', textContent: 'Wire' }),
-      el('div', { className: 'insp-sub', textContent: `${this.pinLabel(w.a)}  →  ${this.pinLabel(w.b)}` }));
+      el('div', { className: 'insp-sub', textContent: `${end('a')}  →  ${end('b')}` }),
+      el('div', { className: 'insp-sub', textContent: plugged(w) ? 'Drag a plug to pull it off its pin and push it onto another.' : 'Not connected: drag the loose plug onto a pin to push it on.' }));
+    if (this.mode === 'build') {
+      const n = w.bends?.length ?? 0;
+      box.append(el('div', { className: 'insp-sub', textContent: n ? `${n} bend point${n > 1 ? 's' : ''}: drag to route it, double-click one to take it out` : 'Double-click the wire to add a bend point (to route it round things).' }));
+      const row = el('div', { className: 'row' });
+      if (n) row.append(el('button', { textContent: 'Straighten', title: 'take out every bend point', onclick: () => { this.snapshot(); delete w.bends; this.changed(false); this.log('wire straightened: no bend points'); } }));
+      if (w.loose) row.append(el('button', { textContent: 'Plug back in', title: 'push the loose plug back onto the pin it was on', onclick: () => {
+        this.snapshot();
+        for (const e of ['a', 'b'] as const) if (w.loose?.[e]) this.plugIn(w, e, w[e]);
+        this.changed(false);
+      } }));
+      if (row.childElementCount) box.append(row);
+    }
     const color = el('input', { type: 'color', value: w.color, onchange: (e: Event) => { this.snapshot(); w.color = (e.target as HTMLInputElement).value; this.changed(false); } });
     box.append(el('div', { className: 'field' }, el('label', { textContent: 'Colour' }), color));
     const pa = pinWorld(this.views, w.a), pb = pinWorld(this.views, w.b);

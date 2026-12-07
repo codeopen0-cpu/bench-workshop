@@ -5,7 +5,7 @@
 // solve as a circuit it reports instead: shorts, floating inputs, overvoltage, missing ground.
 import * as THREE from 'three';
 import type { PinDef, PortDef } from '../parts/types';
-import type { Project } from '../project';
+import { plugged, type Project, type Wire } from '../project';
 import type { Sim } from '../sim';
 import type { PartView } from '../views';
 
@@ -170,7 +170,7 @@ export class Circuit {
       if (ra !== rb) parent.set(ra, rb);
     };
     for (const v of this.views) for (const p of v.build.pins ?? []) find(pinKey(v.inst.uid, p.id));
-    for (const w of this.project.wires) if (!this.broken.has(w.id)) union(pinKey(w.a.uid, w.a.pin), pinKey(w.b.uid, w.b.pin));
+    for (const w of this.wiresNow ?? this.project.wires) if (!this.broken.has(w.id) && plugged(w)) union(pinKey(w.a.uid, w.a.pin), pinKey(w.b.uid, w.b.pin));
     this.portLinks ??= this.portPairs(); // parts glued together don't move relative to each other
     for (const [a, b] of this.portLinks) union(a, b);
     for (const d of this.devices) for (const [a, b] of d.shorts?.() ?? []) union(pinKey(d.view.inst.uid, a), pinKey(d.view.inst.uid, b));
@@ -285,6 +285,8 @@ export class Circuit {
 
   /** wires that snapped during this run (pulled too hard): they no longer join anything */
   broken = new Set<string>();
+  /** the wires as they are in this run (ends pulled off and pushed on elsewhere); set dirty after a change */
+  wiresNow: Wire[] | null = null;
   snapWire(id: string) {
     if (this.broken.has(id)) return;
     this.broken.add(id);

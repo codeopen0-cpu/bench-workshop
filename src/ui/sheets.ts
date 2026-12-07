@@ -3,7 +3,7 @@
 // its length): for building the real thing. Both copy, save and print.
 import * as THREE from 'three';
 import type { PartType } from '../parts/types';
-import type { Project } from '../project';
+import { plugged, type Project } from '../project';
 import type { Stage } from '../stage';
 import type { PartView } from '../views';
 
@@ -69,7 +69,7 @@ export function connections(host: SheetHost) {
   const parent = new Map<string, string>();
   const find = (k: string): string => { while (parent.get(k) !== k) k = parent.get(k)!; return k; };
   const add = (k: string) => { if (!parent.has(k)) parent.set(k, k); };
-  for (const w of p.wires) {
+  for (const w of p.wires.filter(plugged)) {
     const a = `${w.a.uid}/${w.a.pin}`, b = `${w.b.uid}/${w.b.pin}`;
     add(a); add(b);
     parent.set(find(a), find(b));
@@ -88,7 +88,7 @@ export function connections(host: SheetHost) {
 function topView(host: SheetHost) {
   const r = host.stage.renderer;
   // (framed on the wired parts: the electronics, not the whole bench)
-  const wired = new Set(host.project().wires.flatMap((w) => [w.a.uid, w.b.uid]));
+  const wired = new Set(host.project().wires.filter(plugged).flatMap((w) => [w.a.uid, w.b.uid]));
   const box = new THREE.Box3();
   for (const [uid, v] of host.views()) if (!wired.size || wired.has(uid)) box.expandByObject(v.root);
   if (box.isEmpty()) return '';
