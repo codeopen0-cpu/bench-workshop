@@ -12,6 +12,7 @@
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import * as THREE from 'three';
 import { pushAt, pushTwist } from './kicks';
+import { safeContact } from './lib/contact';
 import { invInertia } from './mechanics';
 import { GRAVITY } from './parts/types';
 
@@ -124,7 +125,7 @@ export class MagnetSim {
     for (const ca of a)
       for (const cb of b) {
         if (!ca.isValid() || !cb.isValid()) continue;
-        const c = ca.contactCollider(cb, within);
+        const c = safeContact(ca, cb, within);
         if (c && (!best || c.distance < best.distance)) { best = c; ba = ca; bb = cb; }
       }
     return best ? { c: best, ca: ba!, cb: bb! } : null;

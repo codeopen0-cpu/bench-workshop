@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bench Workshop: a free 3D electronics and physics workbench</title>
+<meta name="description" content="Build machines out of real parts, wire them pin to pin, program the boards (Arduino, ESP32, RP2040, MicroPython) and run them with real physics: motors, servos, liquids, heat and gases. Free and open source, for Windows and Linux.">
+<meta property="og:title" content="Bench Workshop">
+<meta property="og:description" content="A free 3D workbench with real physics: build it, wire it, code it, and watch it run before you build it for real.">
+<meta property="og:image" content="https://codeopen0-cpu.github.io/bench-workshop/media/poster.jpg">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="media/icon.png">
+<style>
+  :root { --bg: #14171d; --panel: #1c2028; --line: #2a303b; --text: #e7e9ee; --dim: #a3a9b6; --accent: #3b82f6; --accent2: #f59e0b; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  a { color: var(--accent); }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 20px; }
+  header { padding: 18px 0; display: flex; align-items: center; gap: 12px; }
+  header img { width: 36px; height: 36px; }
+  header b { font-size: 20px; }
+  header nav { margin-left: auto; display: flex; gap: 18px; font-size: 15px; }
+  header nav a { color: var(--dim); text-decoration: none; }
+  .hero { text-align: center; padding: 30px 0 10px; }
+  .hero h1 { font-size: clamp(30px, 5vw, 50px); line-height: 1.12; margin: 0 0 14px; letter-spacing: -0.5px; }
+  .hero p { color: var(--dim); font-size: 19px; max-width: 760px; margin: 0 auto 26px; }
+  .btn { display: inline-block; background: var(--accent); color: #fff; text-decoration: none; font-weight: 600; padding: 14px 26px; border-radius: 10px; font-size: 18px; }
+  .btn.alt { background: transparent; border: 1px solid var(--line); color: var(--text); margin-left: 10px; }
+  .small { color: var(--dim); font-size: 14px; margin-top: 12px; }
+  .video { margin: 34px auto 0; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); background: #000; aspect-ratio: 16 / 9; }
+  .video video { width: 100%; height: 100%; display: block; }
+  h2 { font-size: 30px; margin: 70px 0 8px; text-align: center; }
+  .sub { text-align: center; color: var(--dim); margin: 0 auto 30px; max-width: 700px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .card video, .card img { width: 100%; display: block; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+  .card div { padding: 14px 18px 18px; }
+  .card h3 { margin: 0 0 6px; font-size: 19px; }
+  .card p { margin: 0; color: var(--dim); font-size: 15.5px; }
+  ul.list { columns: 2 320px; gap: 30px; padding-left: 20px; color: var(--dim); }
+  ul.list li { margin: 0 0 8px; break-inside: avoid; }
+  ul.list b { color: var(--text); }
+  .facts { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 26px; }
+  .facts span { background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 14.5px; color: var(--dim); }
+  footer { color: var(--dim); font-size: 14px; text-align: center; padding: 60px 0 40px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <img src="media/icon.png" alt="">
+    <b>Bench Workshop</b>
+    <nav>
+      <a href="#see">See it</a>
+      <a href="#what">What it does</a>
+      <a href="https://github.com/codeopen0-cpu/bench-workshop">GitHub</a>
+    </nav>
+  </header>
+
+  <section class="hero">
+    <h1>Build it, wire it, code it.<br>Then watch real physics run it.</h1>
+    <p>A free 3D workbench for machines and electronics. Put real parts together, wire them pin to pin,
+      program the boards and press Run: motors pull with their real torque, servos stall under too much
+      load, water sloshes, metal melts and gas pushes.</p>
+    <a class="btn" href="https://github.com/codeopen0-cpu/bench-workshop/releases/latest">Download (free)</a>
+    <a class="btn alt" href="https://github.com/codeopen0-cpu/bench-workshop">Source code</a>
+    <div class="small">Windows and Linux. Works offline. Open source (MIT). No account.</div>
+    <div class="video"><video src="media/trailer.mp4" poster="media/poster.jpg" controls muted playsinline preload="metadata"></video></div>
+  </section>
+
+  <section id="see">
+    <h2>Things you can try in a minute</h2>
+    <p class="sub">Every one of these is an example in the app: open it from the Examples menu and press Run.</p>
+    <div class="grid">
+      <div class="card"><video src="media/rover.mp4" autoplay loop muted playsinline></video><div><h3>Robots that run your code</h3><p>An Arduino sketch reads an ultrasonic sensor and steers two gear motors away from the wall.</p></div></div>
+      <div class="card"><video src="media/propcart.mp4" autoplay loop muted playsinline></video><div><h3>Drone motors and propellers</h3><p>A knob sets an ESC's pulses; the propeller's thrust pushes a cart on ball casters.</p></div></div>
+      <div class="card"><video src="media/cannon.mp4" autoplay loop muted playsinline></video><div><h3>Pressure and burning</h3><p>Black powder burns to hot gas shut in a barrel and throws a steel ball into a tower.</p></div></div>
+      <div class="card"><video src="media/foam.mp4" autoplay loop muted playsinline></video><div><h3>Liquids and gases</h3><p>Dry ice in soapy water: bubbles full of cold fog heap up into a foam and spill over.</p></div></div>
+      <div class="card"><video src="media/brass.mp4" autoplay loop muted playsinline></video><div><h3>Heat, melting and alloys</h3><p>Copper and zinc powder melt into brass in a furnace; pour it into a mould and it freezes solid.</p></div></div>
+      <div class="card"><video src="media/clock.mp4" autoplay loop muted playsinline></video><div><h3>Real mechanisms</h3><p>A whole clock movement: mainspring, gear train, escapement and pendulum, ticking by physics alone.</p></div></div>
+    </div>
+  </section>
+
+  <section id="what">
+    <h2>What it does</h2>
+    <p class="sub">Find out what works, and what's too weak, before you buy the parts.</p>
+    <ul class="list">
+      <li><b>Boards you can program:</b> Arduino-style sketches, ESP32 (with Wi-Fi web pages), real RP2040 firmware, MicroPython.</li>
+      <li><b>Parts that behave like the real ones:</b> SG90 to winch servos, gear motors, steppers, brushless motors with ESCs and props, batteries that drain.</li>
+      <li><b>Wiring:</b> jumper wires that hang and drape, plugs you can pull off and push back on, breadboards, ready-made 10/20/30 cm jumpers, ribbon cables.</li>
+      <li><b>Checks:</b> shorts, wrong voltages, too-short jumpers and overloaded parts are pointed out in plain words.</li>
+      <li><b>Glue that breaks:</b> every joint carries the real load; past its strength, that side comes off.</li>
+      <li><b>Loads and balance:</b> how hard each servo, motor and battery works, the centre of mass, how far it can lean before it tips.</li>
+      <li><b>Water, heat and gas:</b> pour liquids, boil water, melt metals into alloys, make glass, fill sealed boxes with gas.</li>
+      <li><b>Your own designs:</b> import STL models and KiCad boards, or make parts in the app; add-on part libraries from GitHub.</li>
+    </ul>
+    <div class="facts"><span>Free</span><span>Open source (MIT)</span><span>Windows + Linux</span><span>Offline</span><span>Updates itself</span></div>
+  </section>
+
+  <footer>
+    Bench Workshop is made by an independent developer. Questions, bugs and ideas:
+    <a href="https://github.com/codeopen0-cpu/bench-workshop/issues">GitHub issues</a>.
+  </footer>
+</div>
+</body>
+</html>

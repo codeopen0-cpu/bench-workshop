@@ -3,6 +3,7 @@
 // driven by a motor with the actuator's real torque limit and speed.
 import type RAPIER_NS from '@dimforge/rapier3d-compat';
 import { kickAt, kickTwist } from './kicks';
+import { alive, safeContact } from './lib/contact';
 import { Mechanics, invInertia as invInertiaOf } from './mechanics';
 import { ElasticSim, type BandDef } from './elastic';
 import { MagnetSim, type MagnetBody, type SteelBody } from './magnets';
@@ -1504,6 +1505,7 @@ export class Sim {
    *  out whole in one step). Overlaps are measured fresh, not read from the engine's kept contacts. */
   /** (unsink: the shape pairs that touch or nearly do, found every few steps; checked every step) */
   private unsinkNear: [RAPIER_NS.Collider, RAPIER_NS.Collider][] = [];
+  private unsinkStale = 0;
   private unsinkFind() {
     const w = this.world;
     const seen = new Set<number>(), done = new Set<number>();
@@ -1536,6 +1538,11 @@ export class Sim {
         const c = rb.collider(i);
         if (c.isSensor()) continue;
         w.contactPairsWith(c, (o) => {
+          // (the engine's pair list can still name a shape removed since its last step)
+          if (!alive(o)) {
+            if (this.unsinkStale++ === 0) console.info('[sim] unsink: the engine still listed a removed shape as touching (a solid piece rebuilt its boxes); skipped it, no crash');
+            return;
+          }
           const ob = o.parent();
           if (!ob || ob.handle === rb.handle || o.isSensor()) return;
           // (each pair of shapes once: two moving pieces are both gone through)
@@ -1547,7 +1554,7 @@ export class Sim {
           const oc = this.colliderOwner.get(o.handle);
           if (oc !== undefined && oc === this.colliderOwner.get(c.handle)) return;
           if (!pushes(c, o)) return;
-          if (c.contactCollider(o, 0.2)) this.unsinkNear.push([c, o]);
+          if (safeContact(c, o, 0.2)) this.unsinkNear.push([c, o]);
         });
       }
     }
@@ -1558,10 +1565,15 @@ export class Sim {
     const tol = Sim.UNSINK_TOL;
     if (this.stepCount % 8 === 0) this.unsinkFind();
     for (const [c, o] of this.unsinkNear) {
-      if (!this.world.colliders.contains(c.handle) || !this.world.colliders.contains(o.handle)) continue;
+      if (!alive(c) || !alive(o)) {
+        // (the old check asked the JS side, which still listed a shape the engine had removed:
+        //  asking the engine about it then stopped it for good. Brass foundry, 2026-12-09)
+        if (this.unsinkStale++ === 0) console.info('[sim] unsink: a shape removed since the last look (a solid piece rebuilt its boxes) was skipped, no crash');
+        continue;
+      }
       const rb = c.parent(), ob = o.parent();
       if (!rb || !ob) continue;
-      const sc = c.contactCollider(o, 0);
+      const sc = safeContact(c, o, 0);
       if (!sc || -sc.distance <= tol) continue;
       // normal1: out of c, towards o. Pair b = c's piece; n points from a (o's) to b (c's)
       pairs.push({ a: ob, b: rb, nx: -sc.normal1.x, ny: -sc.normal1.y, nz: -sc.normal1.z, d: -sc.distance });

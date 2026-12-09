@@ -4,6 +4,9 @@ A 3D workbench with real physics for building things out of parts and boards: pu
 wire them, program them, run them, and see whether they work (and look right) before you build them
 for real. Not just robots: anything with boards, motors, sensors and displays.
 
+![A black powder cannon, an obstacle-avoiding rover, a propeller cart, dry ice foam and a brass foundry, each running in Bench Workshop](docs/media/hero.gif)
+
+**[Watch the 30-second video](https://codeopen0-cpu.github.io/bench-workshop/)** ·
 **[Download the latest version](https://github.com/codeopen0-cpu/bench-workshop/releases/latest)**
 (Windows: `Bench Workshop_x.y.z_x64-setup.exe`; Linux: the `.deb` or the `.AppImage`). On Windows it
 updates itself when a new version comes out; on Linux it tells you and opens the download page.
