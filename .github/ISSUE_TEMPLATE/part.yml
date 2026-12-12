@@ -1,0 +1,31 @@
+name: Part request
+description: A board, sensor, motor or other part you'd like on the bench
+labels: [enhancement]
+body:
+  - type: input
+    id: part
+    attributes:
+      label: Part
+      description: Its name and model number.
+      placeholder: "VL53L0X time-of-flight distance sensor"
+    validations:
+      required: true
+  - type: input
+    id: link
+    attributes:
+      label: Datasheet or product page
+      placeholder: "https://..."
+  - type: textarea
+    id: does
+    attributes:
+      label: What it should do on the bench
+      description: How it connects (pins, I2C, SPI, PWM...), the Arduino library you'd use with it, and what you want to build with it.
+    validations:
+      required: true
+  - type: checkboxes
+    id: make
+    attributes:
+      label: Making it yourself?
+      description: Parts can be added as libraries (see registry/GUIDE.md).
+      options:
+        - label: I'd like to try making this part myself

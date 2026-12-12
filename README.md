@@ -4,12 +4,30 @@ A 3D workbench with real physics for building things out of parts and boards: pu
 wire them, program them, run them, and see whether they work (and look right) before you build them
 for real. Not just robots: anything with boards, motors, sensors and displays.
 
+Like Wokwi or Tinkercad Circuits, it runs real Arduino and ESP32 sketches. Unlike them, the board
+is inside a 3D build with real physics: motors have their real torque, servos stall, glue joints
+break and wires have a length. It runs offline as a desktop app.
+
 ![A black powder cannon, an obstacle-avoiding rover, a propeller cart, dry ice foam and a brass foundry, each running in Bench Workshop](docs/media/hero.gif)
 
 **[Watch the 30-second video](https://codeopen0-cpu.github.io/bench-workshop/)** ·
 **[Download the latest version](https://github.com/codeopen0-cpu/bench-workshop/releases/latest)**
 (Windows: `Bench Workshop_x.y.z_x64-setup.exe`; Linux: the `.deb` or the `.AppImage`). On Windows it
 updates itself when a new version comes out; on Linux it tells you and opens the download page.
+
+Windows may show a SmartScreen warning ("Windows protected your PC") because the installer is new
+and not yet widely downloaded: click **More info**, then **Run anyway**.
+
+## Try it in 2 minutes
+
+1. Download the installer for Windows or Linux from the
+   [latest release](https://github.com/codeopen0-cpu/bench-workshop/releases/latest).
+2. Open it and pick an example from the **Examples...** list in the toolbar (try
+   **Obstacle-avoiding rover**).
+3. Press **Run** (or Space). Grab parts with the mouse while it runs, open **Program** to change the
+   sketch, and press **Run** again.
+
+No account, and no internet needed after install (only to browse add-on parts and get updates).
 
 It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, build your own.
 
@@ -175,7 +193,8 @@ It's open source (MIT licence, see [LICENSE](LICENSE)): read it, change it, buil
 
 ## Questions, bugs, ideas
 
-Open an [issue](https://github.com/codeopen0-cpu/bench-workshop/issues).
+Open an [issue](https://github.com/codeopen0-cpu/bench-workshop/issues): there are forms for a bug
+and for a part you'd like. Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Building it yourself
 

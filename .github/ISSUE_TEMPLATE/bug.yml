@@ -1,0 +1,44 @@
+name: Bug report
+description: Something doesn't work, or doesn't behave like the real part
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting it. The more of these you fill in, the faster it can be fixed.
+  - type: textarea
+    id: built
+    attributes:
+      label: What you built
+      description: The parts, boards and wiring, or the example you started from. Attaching your saved .bench file (Save in the toolbar) is the best way.
+      placeholder: "The Obstacle-avoiding rover example, with the ultrasonic sensor moved to the back."
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened
+      description: What you did and what the app did. Screenshots or a short video help, and so do errors from the status bar or serial monitor.
+    validations:
+      required: true
+  - type: textarea
+    id: real
+    attributes:
+      label: What the real part does
+      description: What you expected, or what the real hardware does (a datasheet link is great).
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: "From the installer's name, or Windows Settings > Apps > Bench Workshop. The latest is on the releases page."
+      placeholder: "0.23.1"
+  - type: dropdown
+    id: os
+    attributes:
+      label: System
+      options:
+        - Windows
+        - Linux (.deb)
+        - Linux (AppImage)
+        - Built from source
