@@ -129,6 +129,7 @@ export class WireLayer {
   private obstacles: Obstacle[] = [];
   private sig = new Map<string, number>();
   private shortTold = new Set<string>();
+  private shakeTold = new Set<string>();
   /** (for the debug log: how many cables moved last frame) */
   awakeCount = 0;
 
@@ -201,6 +202,7 @@ export class WireLayer {
       if (Math.abs(s - (this.sig.get(w.id) ?? NaN)) > 1e-5 || !(Math.abs(s) >= 0)) {
         c.awake = Math.max(c.awake, 40);
         c.busy = 0;
+        c.restartWindow();
       }
       this.sig.set(w.id, s);
       if (c.awake > 0) {
@@ -209,6 +211,12 @@ export class WireLayer {
         // (settled once it barely moves; after a few seconds of creeping, less than a swing)
         c.busy++;
         c.awake = moved > (c.busy > 240 ? 0.03 : 0.004) ? Math.max(c.awake, 20) : c.awake - 1;
+        // (or still moving, but only shaking where it is: then it's still too)
+        if (c.awake > 0 && c.shaking()) {
+          if (moved > 0.01 && !this.shakeTold.has(w.id)) console.info(`[wire] ${w.id}: was shaking in place (${moved.toFixed(3)} cm a frame, ${c.busy} frames), laid still`);
+          this.shakeTold.add(w.id);
+          c.awake = 0;
+        }
         c.draw(ends as [Hold | null, Hold | null]);
       }
       if (w.ribbon) this.ribbonEnds.set(w.id, ends as [Hold | null, Hold | null]);

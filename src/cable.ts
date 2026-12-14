@@ -230,6 +230,43 @@ export class Cable {
   awake = 60;
   /** frames it has moved since something last woke it */
   busy = 0;
+  /** (shaking in place: its points summed over a window of frames, and the last window's average) */
+  private winSum = new Float64Array(0);
+  private winMean = new Float32Array(0);
+  private winN = 0;
+  /** Add this frame's shape to the window. Every WIN frames: true if its average shape has barely
+   *  moved since the last window, i.e. it isn't settling anywhere, only shaking (a taut cable round
+   *  a part, its length and the part pushing it back and forth). Then it's laid in that average
+   *  shape, still. */
+  shaking(): boolean {
+    const WIN = 30, x = this.x;
+    if (this.winSum.length !== x.length) {
+      this.winSum = new Float64Array(x.length);
+      this.winMean = new Float32Array(x.length);
+      this.winN = -1;
+    }
+    if (this.winN < 0) { this.winSum.fill(0); this.winN = 0; }
+    for (let i = 0; i < x.length; i++) this.winSum[i] += x[i];
+    if (++this.winN < WIN) return false;
+    let drift = 0;
+    const first = !this.winMean.some((v) => v !== 0);
+    for (let i = 0; i < x.length; i++) {
+      const m = this.winSum[i] / WIN;
+      drift = Math.max(drift, Math.abs(m - this.winMean[i]));
+      this.winMean[i] = m;
+    }
+    this.winN = -1;
+    if (first || drift > 0.01) return false;
+    // (still: in its average shape, with no speed)
+    for (let i = 0; i < x.length; i++) x[i] = this.px[i] = this.winMean[i];
+    for (const [i, hd] of this.held) {
+      const k = i * 3;
+      x[k] = this.px[k] = hd.at.x; x[k + 1] = this.px[k + 1] = hd.at.y; x[k + 2] = this.px[k + 2] = hd.at.z;
+    }
+    return true;
+  }
+  /** start a fresh window (it was woken) */
+  restartWindow() { this.winN = -1; this.winMean.fill(0); }
   /** the obstacles near it this frame */
   near: Obstacle[] = [];
   mesh: THREE.Mesh;
