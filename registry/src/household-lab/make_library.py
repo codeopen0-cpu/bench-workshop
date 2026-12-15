@@ -201,7 +201,7 @@ parts.append(part("spinning-disc", "Spinning disc stand", "A CD spinning flat on
 
 lib = {
     "format": "bench-library", "formatVersion": 1,
-    "id": "household-lab", "name": "Household physics lab", "version": "1.0.1", "author": "Bench Workshop", "owner": "codeopen0-cpu",
+    "id": "household-lab", "name": "Household physics lab", "version": "1.1.0", "author": "Bench Workshop", "owner": "codeopen0-cpu",
     "description": "Everyday things for physics experiments, at their real sizes and weights: boxes and tubes, marbles, ping pong balls, a toy car, a hollow can and a solid cylinder, sticks, clips, washers, nuts and coins, pendulum weights, CDs and jar lids, track liners that slip or grip (wax paper, foil, tape, felt), a stopwatch, and the stands, frames, ramps, curved tracks, straw-sleeve axles and carts to build with. Strings are the app's own: select a part, Rubber band..., then make it Cotton string, Yarn or Fishing line. The steel things (paper and binder clips, washers, nuts, the jar lid, the cup hook and the anchor) are magnetic: the app's magnets (Magnets, in the parts list) pick them up.",
     "category": "Physics lab", "needsApp": "0.17.8", "code": "device.js",
     "parts": parts,
@@ -212,6 +212,7 @@ lib = {
         {"name": "Marbles on the curved track", "description": "A marble and a ping pong ball let go high on a quarter-circle track: they roll down, across, and back up the other way. Press Run.", "file": "examples/curved-track.bench"},
         {"name": "Magnet: what it picks up", "description": "A neodymium block magnet with a paper clip, a washer, a nut, a jar lid and a stack of quarters around it. Press Run: the steel things snap to it; the coins (copper and nickel) don't. Then pick the magnet up with the hand and see what comes along.", "file": "examples/magnet.bench"},
         {"name": "Spinning disc with washers", "description": "A CD on a spinning stand with four washers glued at its rim. Press Run and fling it round by its edge with the hand; then move the washers to the middle and try again.", "file": "examples/spinning-disc.bench"},
+        {"name": "Perpetual motion (almost)", "description": "Nothing drives it: a 100 g weight on 32 cm of fishing line, let go 30 degrees out through the frame. Its swing shrinks by about a degree every 7 minutes, so it keeps going for hours. Start the stopwatch and see how long you can wait. (A real one stops sooner: the air drags on its weight harder than the bench does.)", "file": "examples/perpetual.bench"},
     ],
 }
 with open(os.path.join(H, 'library.json'), 'w', encoding='utf-8') as f:

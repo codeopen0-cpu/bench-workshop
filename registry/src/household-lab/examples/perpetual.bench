@@ -1,0 +1,92 @@
+{
+ "format": "bench-workshop",
+ "version": 1,
+ "name": "Perpetual motion (almost)",
+ "parts": [
+  {
+   "uid": "frame",
+   "type": "household-lab/pendulum-frame",
+   "name": "Pendulum frame",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    0,
+    0
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ],
+   "pinned": true
+  },
+  {
+   "uid": "bob",
+   "type": "household-lab/pendulum-weight-100",
+   "name": "Weight 100 g",
+   "params": {},
+   "parent": null,
+   "pos": [
+    0,
+    8.824,
+    18.172
+   ],
+   "rot": [
+    -0.258819,
+    0,
+    0,
+    0.9659258
+   ]
+  },
+  {
+   "uid": "watch",
+   "type": "household-lab/stopwatch",
+   "name": "Stopwatch",
+   "params": {},
+   "parent": null,
+   "pos": [
+    24,
+    0,
+    8
+   ],
+   "rot": [
+    0,
+    0,
+    0,
+    1
+   ]
+  }
+ ],
+ "wires": [],
+ "programs": {},
+ "boards": [],
+ "bands": [
+  {
+   "id": "line",
+   "a": {
+    "uid": "frame",
+    "body": "body",
+    "at": [
+     0,
+     40.3,
+     0
+    ]
+   },
+   "b": {
+    "uid": "bob",
+    "body": "body",
+    "at": [
+     0,
+     4.345,
+     0
+    ]
+   },
+   "rest": 32,
+   "width": 1.5,
+   "thick": 0.8,
+   "kind": "fishing"
+  }
+ ]
+}

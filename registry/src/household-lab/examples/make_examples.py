@@ -87,6 +87,20 @@ save(D, 'spinning-disc.bench', bench("Spinning disc with washers", [
     part("stand", L + "spinning-disc", "Spinning disc", (0, 0, 0), pinned=True),
 ] + [part(f"w{i}", L + "washer", f"Washer {i + 1}", (round(4.6 * math.cos(i * math.pi / 2), 3), top, round(4.6 * math.sin(i * math.pi / 2), 3)), parent=("stand", "disc")) for i in range(4)], [], {}))
 
+# 7. "perpetual motion" (almost): the 100 g weight on 32 cm of fishing line, let go 30 degrees out
+#    through the frame (along z, between the uprights), tilted along its line so it doesn't wobble
+L7, a7 = 32, math.radians(30)
+h100 = 100 / 8.5 / math.pi
+top7 = h100 + 0.6  # (the line's end on the weight, above its origin)
+eye7 = (0, hook[1] - L7 * math.cos(a7), L7 * math.sin(a7))
+bob7 = (0, round(eye7[1] - top7 * math.cos(a7), 3), round(eye7[2] + top7 * math.sin(a7), 3))
+tilt7 = (round(math.sin(-a7 / 2), 7), 0, 0, round(math.cos(-a7 / 2), 7))
+save(D, 'perpetual.bench', bench("Perpetual motion (almost)", [
+    part("frame", L + "pendulum-frame", "Pendulum frame", (0, 0, 0), pinned=True),
+    part("bob", L + "pendulum-weight-100", "Weight 100 g", bob7, rot=tilt7),
+    part("watch", L + "stopwatch", "Stopwatch", (24, 0, 8)),
+], [], {}, bands=[band("line", ("frame", "body", hook), ("bob", "body", (0, round(top7, 3), 0)), L7, "fishing")]))
+
 # 6. a block magnet with steel and not-steel things around it
 save(D, 'magnet.bench', bench("Magnet: what it picks up", [
     part("mag", "magnet-block", "Block magnet", (0, 0, 0), params={"w": 2, "d": 1, "t": 0.5, "grade": "N42", "north": "out"}),

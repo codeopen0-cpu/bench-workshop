@@ -3,7 +3,7 @@
  "formatVersion": 1,
  "id": "household-lab",
  "name": "Household physics lab",
- "version": "1.0.1",
+ "version": "1.1.0",
  "author": "Bench Workshop",
  "owner": "codeopen0-cpu",
  "description": "Everyday things for physics experiments, at their real sizes and weights: boxes and tubes, marbles, ping pong balls, a toy car, a hollow can and a solid cylinder, sticks, clips, washers, nuts and coins, pendulum weights, CDs and jar lids, track liners that slip or grip (wax paper, foil, tape, felt), a stopwatch, and the stands, frames, ramps, curved tracks, straw-sleeve axles and carts to build with. Strings are the app's own: select a part, Rubber band..., then make it Cotton string, Yarn or Fishing line. The steel things (paper and binder clips, washers, nuts, the jar lid, the cup hook and the anchor) are magnetic: the app's magnets (Magnets, in the parts list) pick them up.",
@@ -4251,6 +4251,11 @@
    "name": "Spinning disc with washers",
    "description": "A CD on a spinning stand with four washers glued at its rim. Press Run and fling it round by its edge with the hand; then move the washers to the middle and try again.",
    "file": "examples/spinning-disc.bench"
+  },
+  {
+   "name": "Perpetual motion (almost)",
+   "description": "Nothing drives it: a 100 g weight on 32 cm of fishing line, let go 30 degrees out through the frame. Its swing shrinks by about a degree every 7 minutes, so it keeps going for hours. Start the stopwatch and see how long you can wait. (A real one stops sooner: the air drags on its weight harder than the bench does.)",
+   "file": "examples/perpetual.bench"
   }
  ]
 }
