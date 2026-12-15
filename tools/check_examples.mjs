@@ -12,7 +12,7 @@
 // Edge, which comes with Windows (or set EDGE=<path to a Chromium browser>). The report goes to
 // tools/examples-report.md.
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +31,10 @@ const REPORT = join(here, 'examples-report.md');
 const VITE_PORT = 1421; // (its own: 1420 is the one you develop with)
 const URL_ = `http://localhost:${VITE_PORT}/`;
 const PORT = 9335;
+/** a folder's size (bytes), everything in it */
+const dirBytes = (d) => readdirSync(d, { withFileTypes: true }).reduce((s, e) => {
+  try { return s + (e.isDirectory() ? dirBytes(join(d, e.name)) : statSync(join(d, e.name)).size); } catch { return s; }
+}, 0);
 
 // 1. the libraries as they are now, packed (the same steps as the list's pack tool)
 const libDir = join(here, 'examplecheck-libs');
@@ -92,6 +96,21 @@ if (!(await up())) throw new Error(`its dev server did not start on port ${VITE_
 // 3. a browser of its own (a fresh profile: only the libraries packed above)
 const edge = process.env.EDGE || ['C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', 'C:/Program Files/Microsoft/Edge/Application/msedge.exe', '/usr/bin/microsoft-edge', '/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => existsSync(p));
 if (!edge) throw new Error('no Edge or Chromium found: set EDGE=<path to one>');
+// (profiles earlier runs couldn't delete: an hour old or more, so never one a check is using now)
+{
+  let gone = 0, left = 0, bytes = 0;
+  for (const name of readdirSync(tmpdir())) {
+    if (!name.startsWith('bench-examples-')) continue;
+    const dir = join(tmpdir(), name);
+    try {
+      if (Date.now() - statSync(dir).mtimeMs < 3600e3) continue;
+      bytes += dirBytes(dir);
+      rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 250 });
+      gone++;
+    } catch { left++; }
+  }
+  if (gone || left) console.log(`  (old browser profiles from earlier runs: ${gone} deleted, ${(bytes / 1e6).toFixed(0)} MB${left ? `, ${left} still locked` : ''})`);
+}
 const profile = mkdtempSync(join(tmpdir(), 'bench-examples-'));
 profileName = profile.split(/[\\/]/).pop();
 const browser = spawn(edge, [
@@ -207,7 +226,14 @@ try {
   //  Windows npx runs it under a shell)
   stopAll();
   console.log('  (its browser and dev server are closed)');
-  setTimeout(() => { try { rmSync(profile, { recursive: true, force: true }); } catch { /* still locked */ } }, 1500);
+  // (its browser lets go of the profile's files a moment after it closes: try for a while)
+  await sleep(1500);
+  try {
+    rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
+    console.log(`  (its browser profile is deleted: ${profileName})`);
+  } catch (e) {
+    console.log(`  (its browser profile is still locked, left for the next run to delete: ${profileName}, ${e.code ?? e.message})`);
+  }
 }
 console.log(`ran ${results.length} examples in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
 
