@@ -4254,7 +4254,7 @@
   },
   {
    "name": "Perpetual motion (almost)",
-   "description": "Nothing drives it: a 100 g weight on 32 cm of fishing line, let go 30 degrees out through the frame. Its swing shrinks by about a degree every 7 minutes, so it keeps going for hours. Start the stopwatch and see how long you can wait. (A real one stops sooner: the air drags on its weight harder than the bench does.)",
+   "description": "Nothing drives it: a 100 g weight on 32 cm of fishing line, let go 30 degrees out through the frame. Only the air slows it: half its swing goes in about 8 minutes, then less and less as it slows (drag grows with speed), and it is still swinging 3 degrees after an hour. Start the stopwatch and see how long you can wait.",
    "file": "examples/perpetual.bench"
   }
  ]

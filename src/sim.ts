@@ -6,6 +6,7 @@ import { kickAt, kickTwist } from './kicks';
 import { alive, safeContact } from './lib/contact';
 import { Mechanics, invInertia as invInertiaOf } from './mechanics';
 import { ElasticSim, type BandDef } from './elastic';
+import { AirDrag } from './airDrag';
 import { MagnetSim, type MagnetBody, type SteelBody } from './magnets';
 import { drawThruster, stepThruster, type Thruster } from './thrusters';
 import { FluidSim, type FluidOptions } from './fluid';
@@ -274,6 +275,10 @@ export class Sim {
 
     // 3. joints, with motors where the part has an actuator there (springs: elastic.ts)
     this.elastic = new ElasticSim(R, this.world, STEP, log, () => this.g, () => this.time);
+    this.air = new AirDrag(R, this.world, STEP, log, (rb) => {
+      const g = this.groups.find((x) => x.rb === rb);
+      return g ? [...new Set(g.members.map((m) => m.view.inst.name))].join(' + ') : 'a loose piece';
+    });
     for (const v of views)
       for (const j of v.build.joints) {
         const ga = this.byKey.get(keyOf(v.inst.uid, j.a))!, gb = this.byKey.get(keyOf(v.inst.uid, j.b))!;
@@ -438,6 +443,8 @@ export class Sim {
   members = new Map<string, Member>();
   /** springs, rubber bands, escapements */
   elastic!: ElasticSim;
+  /** air drag on everything that moves (airDrag.ts) */
+  air!: AirDrag;
   /** every joint between rigid pieces */
   joints: JointRec[] = [];
   /** which member each collider belongs to (by collider handle) */
@@ -1416,6 +1423,7 @@ export class Sim {
     for (const t of this.thrusters.values()) stepThruster(t, STEP);
     this.magnets?.beforeWorld();
     this.fluid.beforeWorld();
+    this.air.step();
     this.world.step();
     this.magnets?.after();
     if (this.mech.items.length) this.mech.after(STEP);

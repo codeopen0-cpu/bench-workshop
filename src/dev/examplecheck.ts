@@ -139,6 +139,10 @@ export async function checkExamples(app: App, opts: CheckOptions = {}): Promise<
               if (!app.sim) break; // (it stopped itself)
             }
             r.simSeconds = app.circuit?.time ?? seconds;
+            // (a ball rolls: which way its top faces at the end says nothing either)
+            const BALL = (app.sim as unknown as { R?: { ShapeType: { Ball: unknown } } } | null)?.R?.ShapeType.Ball;
+            const round = (rb: { numColliders(): number; collider(i: number): { shapeType(): unknown } }) =>
+              rb.numColliders() > 0 && [...Array(rb.numColliders()).keys()].every((i) => rb.collider(i).shapeType() === BALL);
             for (const x of rbs.values()) {
               const t = x.rb.translation(), q = x.rb.rotation();
               const up = 1 - 2 * (q.x * q.x + q.z * q.z); // (the y of the body's own up, turned by q)
@@ -147,7 +151,7 @@ export async function checkExamples(app: App, opts: CheckOptions = {}): Promise<
                 maxAway: +x.maxAway.toFixed(1),
                 up: +up.toFixed(2),
                 fell: t.y < -20,
-                ...(x.key.endsWith(')') ? { turns: true } : {}),
+                ...(x.key.endsWith(')') || round(x.rb) ? { turns: true } : {}),
               };
             }
           }
