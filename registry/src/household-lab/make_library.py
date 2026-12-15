@@ -201,7 +201,7 @@ parts.append(part("spinning-disc", "Spinning disc stand", "A CD spinning flat on
 
 lib = {
     "format": "bench-library", "formatVersion": 1,
-    "id": "household-lab", "name": "Household physics lab", "version": "1.1.0", "author": "Bench Workshop", "owner": "codeopen0-cpu",
+    "id": "household-lab", "name": "Household physics lab", "version": "1.1.1", "author": "Bench Workshop", "owner": "codeopen0-cpu",
     "description": "Everyday things for physics experiments, at their real sizes and weights: boxes and tubes, marbles, ping pong balls, a toy car, a hollow can and a solid cylinder, sticks, clips, washers, nuts and coins, pendulum weights, CDs and jar lids, track liners that slip or grip (wax paper, foil, tape, felt), a stopwatch, and the stands, frames, ramps, curved tracks, straw-sleeve axles and carts to build with. Strings are the app's own: select a part, Rubber band..., then make it Cotton string, Yarn or Fishing line. The steel things (paper and binder clips, washers, nuts, the jar lid, the cup hook and the anchor) are magnetic: the app's magnets (Magnets, in the parts list) pick them up.",
     "category": "Physics lab", "needsApp": "0.17.8", "code": "device.js",
     "parts": parts,
